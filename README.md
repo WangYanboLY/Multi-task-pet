@@ -2,9 +2,9 @@
 
 一个运行在 Mac 桌面上的悬浮小桌宠。鼠标移入桌宠时，展开任务面板，查看 GPT 与 Claude 的对话族、待处理事项和新回答，也可以随手保存想法。
 
-![[agent-pet/assets/AgentPetIcon.png|128]]
+<img src="https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/AgentPetIcon.png" width="128" alt="Agent Pet">
 
-![五个主题](assets/themes.png)
+![五个主题](https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/themes.png)
 
 ## 启动
 
