@@ -38,7 +38,7 @@
         {
           "id": "family", "name": "奶龙", "statusIcons": true,
           "iconBounds": {
-            "active": [194, 92, 550, 540],
+            "active": [55, 0, 276, 311],
             "answers": [29, 8, 134, 169],
             "quiet": [32, 20, 640, 735]
           }

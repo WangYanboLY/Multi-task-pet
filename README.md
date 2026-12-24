@@ -136,7 +136,7 @@ Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变
 
 感谢三张静态任务图的来源项目，图片按原样随应用附带。图片和角色的权利归各自权利人所有，本项目的 MIT 许可仅适用于项目代码，不为这些图片授权。本项目与相关权利人及 OpenAI 无隶属或赞助关系。请查阅[上游的素材使用说明](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/ASSET-USAGE.md)。
 
-- [原版奶龙 · convaxai/desk-dragon-pet](https://github.com/convaxai/desk-dragon-pet/blob/f9eb70b924fd73842178e8a6a76181adc1c2a261/skins/nailong/idle.png)
+- [奶龙站姿 · Forktomorrow/nailong-image-transform-skill](https://github.com/Forktomorrow/nailong-image-transform-skill/blob/90b31c7cec22a13646db5044931467c62046cfd2/docs/assets/nailong-ui/stand.png)
 - [捧腹奶蛙 · Tomorins/nailong-codex-pet](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png)
 - [绿眼奶蛋 · PytaT5x/nailong_pictures](https://github.com/PytaT5x/nailong_pictures/blob/5d79f482e1f16ea039eed3604b86efeec43e9098/assets/%E5%A5%B6%E8%9B%8B/%E5%9B%BE%E7%89%87/%E6%8A%A0%E5%9B%BE%E7%89%88.png)
 

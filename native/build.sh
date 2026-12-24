@@ -40,7 +40,7 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundleTypeRole</key><string>Viewer</string>
   </dict></array>
   <key>CFBundleShortVersionString</key><string>0.10.6</string>
-  <key>CFBundleVersion</key><string>31</string>
+  <key>CFBundleVersion</key><string>32</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
@@ -125,7 +125,7 @@ build_notification_helper() {
     <key>CFBundleTypeRole</key><string>Viewer</string>
   </dict></array>
   <key>CFBundleShortVersionString</key><string>0.10.6</string>
-  <key>CFBundleVersion</key><string>31</string>
+  <key>CFBundleVersion</key><string>32</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
