@@ -9,6 +9,8 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Many fields are only ever filled in from JSON. -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
     <ApplicationManifest>..\app.manifest</ApplicationManifest>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <StartupObject>AgentPet.Tests</StartupObject>
