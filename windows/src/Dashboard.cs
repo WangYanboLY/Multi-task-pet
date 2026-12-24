@@ -411,7 +411,10 @@ sealed class Dashboard : UserControl
         }
         note.TextChanged += (_, _) => Enable();
         Enable();
-        var column = new StackPanel { Margin = new Thickness(12, 11, 14, 11), Children = { Kit.Columns((field, true), (send, false)), message } };
+        // Leave space for the folded corner and the curved lower rim.
+        var margin = kit.Theme.Shape == Shape.Pencil || kit.Theme.Id == "nai"
+            ? new Thickness(20, 11, 22, 16) : new Thickness(12, 11, 14, 11);
+        var column = new StackPanel { Margin = margin, Children = { Kit.Columns((field, true), (send, false)), message } };
         return column;
     }
 

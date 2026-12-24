@@ -337,7 +337,10 @@ struct DashboardView: View {
             }
             if !feedback.isEmpty { PanelText(feedback).foregroundStyle(colors.ink) }
         }
-        .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 11)
+        // Keep the input and button inside the folded corner and the curved lower rim.
+        .padding(theme.style == .pencil || theme.id == "nai"
+                 ? EdgeInsets(top: 11, leading: 20, bottom: 16, trailing: 22)
+                 : EdgeInsets(top: 11, leading: 12, bottom: 11, trailing: 14))
     }
 
     private func saveThought() {
