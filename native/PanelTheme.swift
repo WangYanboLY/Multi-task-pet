@@ -21,7 +21,7 @@ extension Color: Decodable {
 
 /// A drawing style for the panel together with the pets that belong to it.
 struct PanelTheme: Identifiable {
-    enum Style: String, Decodable { case pixel, ink, pencil, jade, tech }
+    enum Style: String, Decodable { case pixel, ink, pencil, honey, jade, tech }
 
     let id: String
     let name: String

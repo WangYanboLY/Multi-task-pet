@@ -184,7 +184,7 @@ sealed class Dashboard : UserControl
             kit.IconButton(Icon.Close, "关闭面板", 26, () => Closed?.Invoke()),
             kit.IconButton(Icon.Power, "退出 Agent Pet", 26, () => QuitWanted?.Invoke()));
         var row = Kit.Columns((name, false), (new Border(), true), (buttons, false));
-        row.Margin = new Thickness(12, 0, 14, 0);
+        row.Margin = new Thickness(12, kit.Theme.Shape is Shape.Ink or Shape.Honey ? 6 : 0, 14, 0);
         return new Grid { Children = { new TitleStripes(kit.Theme), row, Edge(kit.Rule(), VerticalAlignment.Bottom) } };
     }
 

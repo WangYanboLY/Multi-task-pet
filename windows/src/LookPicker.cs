@@ -30,11 +30,12 @@ sealed class LookPicker : UserControl
         var colors = kit.Colors;
         var pets = look.Theme.Pets;
         var name = new Border { Background = Paint.Brush(colors.Desk), Padding = new Thickness(10, 0, 10, 0), Child = kit.Title(look.Pet.Name) };
+        if (look.Theme.Id.StartsWith("pictures/", StringComparison.Ordinal)) name.MaxWidth = 228;
         ((FrameworkElement)name.Child).VerticalAlignment = VerticalAlignment.Center;
         var quit = kit.IconButton(Icon.Power, "退出 Agent Pet", 26, () => QuitWanted?.Invoke());
         quit.VerticalAlignment = VerticalAlignment.Center;
         var title = Kit.Columns((name, false), (new Border(), true), (quit, false));
-        title.Margin = new Thickness(12, 0, 14, 0);
+        title.Margin = new Thickness(12, kit.Theme.Shape is Shape.Ink or Shape.Honey ? 6 : 0, 14, 0);
         var line = kit.Rule();
         line.VerticalAlignment = VerticalAlignment.Bottom;
         var titleBar = new Grid { Height = 46, Children = { new TitleStripes(kit.Theme), title, line } };

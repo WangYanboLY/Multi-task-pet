@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 namespace AgentPet;
 
 /// <summary>How a theme draws its boxes, buttons and text.</summary>
-enum Shape { Pixel, Ink, Pencil, Jade, Tech }
+enum Shape { Pixel, Ink, Pencil, Honey, Jade, Tech }
 
 sealed class Palette
 {
@@ -140,6 +140,7 @@ static class Themes
     [DataContract]
     sealed class File
     {
+        [DataMember(Name = "customColors")] public Dictionary<string, string>? CustomColors;
         [DataMember(Name = "themes", IsRequired = true)] public List<ThemeEntry> Themes = [];
     }
 
@@ -168,21 +169,26 @@ static class Themes
 
     public static List<Theme> All()
     {
-        var themes = Bundled(Shipped).ToList();
-        var line = themes.FirstOrDefault(theme => theme.Shape == Shape.Ink) ?? themes[0];
-        themes.AddRange(Added(Storage.PathOf("skins"), line));
+        var themes = Bundled(Shipped, out var customColors).ToList();
+        themes.AddRange(Added(Storage.PathOf("skins"), customColors ?? themes[0].Colors));
         return themes;
     }
 
-    public static IEnumerable<Theme> Bundled(string folder) =>
-        Read(Path.Combine(folder, "pixel.json")).Concat(Read(Path.Combine(folder, "skins.json")));
+    public static IEnumerable<Theme> Bundled(string folder) => Bundled(folder, out _);
 
-    static IEnumerable<Theme> Read(string path)
+    static IEnumerable<Theme> Bundled(string folder, out Palette? customColors)
     {
-        foreach (var entry in Storage.Read<File>(path)?.Themes ?? [])
+        var skins = Storage.Read<File>(Path.Combine(folder, "skins.json"));
+        customColors = skins?.CustomColors is { } colors ? Colors(colors) : null;
+        return Read(folder, Storage.Read<File>(Path.Combine(folder, "pixel.json"))).Concat(Read(folder, skins));
+    }
+
+    static IEnumerable<Theme> Read(string root, File? file)
+    {
+        foreach (var entry in file?.Themes ?? [])
         {
             if (entry.Hidden) continue;
-            var folder = Path.Combine(Path.GetDirectoryName(path)!, entry.Id);
+            var folder = Path.Combine(root, entry.Id);
             yield return new Theme
             {
                 Id = entry.Id, Name = entry.Name, Colors = Colors(entry.Colors),
@@ -195,13 +201,13 @@ static class Themes
     }
 
     /// <summary>The user's own themes: <c>.agent-pet\skins\theme\pet\idle.png</c>.</summary>
-    static IEnumerable<Theme> Added(string folder, Theme style) =>
+    static IEnumerable<Theme> Added(string folder, Palette colors) =>
         from theme in Folders(folder)
         let pets = (from pet in Folders(theme)
                     where System.IO.File.Exists(Path.Combine(pet, "idle.png"))
                     select (Pet)new PicturePet(name => Open(Path.Combine(pet, name + ".png"))) { Id = Path.GetFileName(pet), Name = Path.GetFileName(pet) }).ToList()
         where pets.Count > 0
-        select new Theme { Id = "pictures/" + Path.GetFileName(theme), Name = Path.GetFileName(theme), Shape = style.Shape, Colors = style.Colors, Pets = pets };
+        select new Theme { Id = "pictures/" + Path.GetFileName(theme), Name = Path.GetFileName(theme), Shape = Shape.Honey, Colors = colors, Pets = pets };
 
     static IEnumerable<string> Folders(string path) => Directory.Exists(path)
         ? Directory.GetDirectories(path).Where(folder => !Path.GetFileName(folder).StartsWith(".")).OrderBy(folder => folder, StringComparer.CurrentCultureIgnoreCase)

@@ -25,6 +25,7 @@ struct LookPicker: View {
     private var titleBar: some View {
         HStack {
             PanelText(look.pet.name, bold: true, scale: 2, limit: 1)
+                .frame(maxWidth: theme.style == .honey ? 228 : nil, alignment: .leading)
                 .foregroundStyle(theme.colors.ink)
                 .padding(.horizontal, 10)
                 .frame(maxHeight: .infinity)
@@ -35,6 +36,7 @@ struct LookPicker: View {
                 .help("退出 Agent Pet")
         }
         .padding(.leading, 12).padding(.trailing, 14)
+        .padding(.top, theme.style == .ink || theme.style == .honey ? 6 : 0)
         .frame(height: 46)
         .background(PanelTitleBar())
         .overlay(alignment: .bottom) { PanelRule() }
@@ -109,7 +111,7 @@ private struct PetSpot: ButtonStyle {
     }
 }
 
-/// A blob of paint, a crayon scribble, a full moon or a lit platform.
+/// Each theme lends the selected pet its own backdrop.
 private struct SpotShape: View {
     let theme: PanelTheme
     let color: Color
@@ -121,13 +123,38 @@ private struct SpotShape: View {
             Color.clear.panelFrame(color)
         case .ink:
             let blob = PanelBox(.ink, .blob)
-            blob.fill(color)
-                .overlay { if !isHint { blob.stroke(theme.colors.ink, lineWidth: 1.7) } }
-                .frame(width: 122, height: 96)
+            let mint = Color(hex: 0x4A896E)
+            blob.fill(Color(hex: 0xC9EEDC).opacity(isHint ? 0.52 : 1))
+                .overlay {
+                    if !isHint {
+                        blob.stroke(mint, lineWidth: 1.5)
+                        Path { path in
+                            path.move(to: CGPoint(x: 114, y: 13))
+                            path.addLine(to: CGPoint(x: 119, y: 6))
+                            path.move(to: CGPoint(x: 121, y: 20))
+                            path.addLine(to: CGPoint(x: 129, y: 17))
+                        }
+                        .stroke(mint, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                    }
+                }
+                .frame(width: 122, height: 88)
         case .pencil:
             Scribble()
-                .stroke(color.opacity(0.85), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
-                .frame(width: 118, height: 78)
+                .stroke(Color(hex: 0xB2D595).opacity(isHint ? 0.32 : 0.78),
+                        style: StrokeStyle(lineWidth: 3.8, lineCap: .round))
+                .frame(width: 112, height: 66)
+        case .honey:
+            let caramel = Color(hex: 0xCB914D)
+            BiscuitSpot()
+                .fill(Color(hex: 0xFFE39B).opacity(isHint ? 0.45 : 1))
+                .overlay {
+                    if !isHint {
+                        BiscuitSpot().stroke(caramel, lineWidth: 1.3)
+                        Ellipse().inset(by: 9)
+                            .stroke(caramel, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [0.5, 4.5]))
+                    }
+                }
+                .frame(width: 124, height: 84)
         case .jade:
             Circle().fill(color.opacity(isHint ? 1 : 0.6))
                 .overlay { if !isHint { Circle().inset(by: 4).stroke(Color(hex: 0xD9BE7A), lineWidth: 1) } }
@@ -146,18 +173,40 @@ private struct SpotShape: View {
     }
 }
 
-/// Back and forth inside an oval, the way a crayon fills one in.
+/// Short, slightly uneven strokes across a patch of paper.
 private struct Scribble: Shape {
     func path(in rect: CGRect) -> Path {
-        let strokes = 19
+        let strokes = 18
         return Path { path in
             for index in 0...strokes {
                 let part = CGFloat(index) / CGFloat(strokes) * 2 - 1
-                let reach = sqrt(max(0, 1 - part * part)) * rect.height / 2 + CGFloat(index * 5 % 4)
-                let point = CGPoint(x: rect.midX + part * rect.width / 2 + (index.isMultiple(of: 2) ? 5 : -5),
-                                    y: rect.midY + (index.isMultiple(of: 2) ? -reach : reach))
-                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                let reach = sqrt(1 - 0.88 * part * part) * rect.width / 2
+                let y = rect.midY + part * rect.height / 2
+                let tilt = reach * 0.09
+                let left = rect.midX - reach + CGFloat(index * 5 % 9) - 4
+                let right = rect.midX + reach + CGFloat(index * 7 % 11) - 5
+                path.move(to: CGPoint(x: left, y: y + tilt))
+                path.addQuadCurve(to: CGPoint(x: right, y: y - tilt),
+                                  control: CGPoint(x: rect.midX, y: y + CGFloat(index * 3 % 5) - 2))
             }
+        }
+    }
+}
+
+private struct BiscuitSpot: Shape {
+    func path(in rect: CGRect) -> Path {
+        let step = 2 * CGFloat.pi / 14
+        func point(_ angle: CGFloat, _ radius: CGFloat) -> CGPoint {
+            CGPoint(x: rect.midX + cos(angle) * radius * rect.width / 2,
+                    y: rect.midY + sin(angle) * radius * rect.height / 2)
+        }
+        return Path { path in
+            path.move(to: point(0, 0.93))
+            for i in 1...14 {
+                let end = CGFloat(i) * step
+                path.addQuadCurve(to: point(end, 0.93), control: point(end - step / 2, 1.09))
+            }
+            path.closeSubpath()
         }
     }
 }

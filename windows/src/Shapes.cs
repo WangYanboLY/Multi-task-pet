@@ -51,12 +51,14 @@ static class Paint
 enum Role { Window, Card, Control, Blob }
 
 /// <summary>
-/// The outline of a box, drawn the way each theme draws: an unsteady hand, a page torn from a
-/// notebook, a cloud collar or cut corners. The same shapes as native/PanelBox.swift.
+/// Each window's outline, its clip and the outlines of the smaller boxes inside it.
+/// The same shapes as native/PanelBox.swift.
 /// </summary>
 static class Shapes
 {
     public static readonly Color Gold = Paint.Hex(0xD9BE7A), Celadon = Paint.Hex(0x8DB394);
+    static readonly Color Mint = Paint.Hex(0x557F73), Caramel = Paint.Hex(0xE7AC55);
+    const double Fold = 14;
 
     /// <summary>A card, field or button: a shadow if it is lifted, the fill and an outline.</summary>
     public static void Box(DrawingContext dc, Theme theme, Rect rect, Color fill, double depth, Role role, double dpi)
@@ -86,7 +88,9 @@ static class Shapes
         var isWindow = role == Role.Window;
         (var color, var opacity, width) = theme.Shape switch
         {
-            Shape.Pencil => (ink, isWindow ? 0.7 : 0.4, isWindow ? 1.5 : 1.2),
+            Shape.Ink => (ink, 1, isWindow ? 2.2 : 1.35),
+            Shape.Pencil => (Mint, isWindow ? 1 : 0.56, isWindow ? 1.6 : 1.15),
+            Shape.Honey => (isWindow ? ink : Paint.Hex(0xBC8248), 1, isWindow ? 2.0 : 1.2),
             Shape.Jade => isWindow ? (ink, 0.7, 1.5) : (Celadon, 1, 1.1),
             Shape.Tech => (ink, isWindow ? 1 : 0.32, isWindow ? 1.6 : 1.1),
             _ => (ink, 1, isWindow ? 2.4 : 1.6)
@@ -120,13 +124,15 @@ static class Shapes
         {
             Shape.Ink => role switch
             {
-                Role.Window => HandDrawn(whole, 30, 1.8, 3, 8, inset),
+                Role.Window => rect.Width >= 180 && rect.Height >= 100 ? Ears(rect) : Rounded(rect, Size(12, 0, 0)),
                 Role.Control => HandDrawn(whole, 13, 0.7, 3, 8, inset),
                 Role.Blob => HandDrawn(whole, 60, 4, 2, 5, inset),
                 _ => HandDrawn(whole, 17, 1.1, 3, 8, inset)
             },
-            Shape.Pencil when role == Role.Window => TornPage(rect),
-            Shape.Pencil => Rounded(rect, Size(0, 9, 8)),
+            Shape.Pencil when role == Role.Window => Notebook(rect, Size(13, 0, 0), Fold - (2 - Math.Sqrt(2)) * inset),
+            Shape.Pencil => Rounded(rect, Size(0, 13, 10)),
+            Shape.Honey when role == Role.Window => Shop(rect, Size(24, 0, 0), Size(32, 0, 0)),
+            Shape.Honey => Rounded(rect, Size(0, 18, rect.Height)),
             Shape.Jade when role == Role.Window => Corners(rect, Size(13, 0, 0), true, Size(12, 0, 0)),
             Shape.Jade when role == Role.Card => Corners(rect, Size(0, 7, 0), false, Size(0, 7, 0)),
             Shape.Jade => Rounded(rect, Math.Min(rect.Width, rect.Height) / 2),
@@ -136,6 +142,28 @@ static class Shapes
     }
 
     static Geometry Rounded(Rect rect, double radius) => new RectangleGeometry(rect, radius, radius);
+
+    /// <summary>Both ears rise out of the same continuous line as the frame.</summary>
+    static Geometry Ears(Rect rect) => Paint.Path(pen =>
+    {
+        double w = rect.Width, h = rect.Height, c = w * 0.56;
+        Point At(double x, double y) => new(rect.Left + x, rect.Top + y);
+        pen.BeginFigure(At(31, 6), true, true);
+        pen.QuadraticBezierTo(At(c * 0.43, 4), At(c - 57, 6), true, true);
+        pen.BezierTo(At(c - 53, 6), At(c - 52, 0), At(c - 44, 0), true, true);
+        pen.BezierTo(At(c - 35, 0), At(c - 33, 6), At(c - 29, 6), true, true);
+        pen.LineTo(At(c + 29, 6), true, true);
+        pen.BezierTo(At(c + 33, 6), At(c + 35, 0), At(c + 44, 0), true, true);
+        pen.BezierTo(At(c + 52, 0), At(c + 53, 6), At(c + 57, 6), true, true);
+        pen.QuadraticBezierTo(At(w * 0.82, 8), At(w - 31, 6), true, true);
+        pen.QuadraticBezierTo(At(w, 6), At(w, 37), true, true);
+        pen.QuadraticBezierTo(At(w - 3, h * 0.49), At(w, h - 36), true, true);
+        pen.QuadraticBezierTo(At(w, h), At(w - 36, h), true, true);
+        pen.QuadraticBezierTo(At(w * 0.48, h - 3), At(36, h), true, true);
+        pen.QuadraticBezierTo(At(0, h), At(0, h - 36), true, true);
+        pen.QuadraticBezierTo(At(2, h * 0.54), At(0, 37), true, true);
+        pen.QuadraticBezierTo(At(0, 6), At(31, 6), true, true);
+    });
 
     /// <summary>A rounded box whose edge drifts a little in and out. An inset one follows the same line.</summary>
     static Geometry HandDrawn(Rect rect, double radius, double sway, double slow, double fast, double inset)
@@ -175,36 +203,34 @@ static class Shapes
         });
     }
 
-    /// <summary>Half holes along the top where the wire was, an uneven tear along the bottom.</summary>
-    static Geometry TornPage(Rect rect)
+    static Geometry Notebook(Rect rect, double radius, double fold) => Paint.Path(pen =>
     {
-        const double hole = 3.6, gap = 19, corner = 9;
-        return Paint.Path(pen =>
-        {
-            pen.BeginFigure(new Point(rect.Left, rect.Top + corner), true, true);
-            pen.QuadraticBezierTo(rect.TopLeft, new Point(rect.Left + corner, rect.Top), true, true);
-            var count = (int)((rect.Width - 2 * corner - gap) / gap);
-            var first = (rect.Left + rect.Right) / 2 - (count - 1) * gap / 2;
-            var tilt = 15 * Math.PI / 180;
-            for (var index = 0; index < count; index++)
-            {
-                var center = new Point(first + index * gap, rect.Top + 1);
-                pen.LineTo(new Point(center.X - hole * Math.Cos(tilt), center.Y - hole * Math.Sin(tilt)), true, true);
-                pen.ArcTo(new Point(center.X + hole * Math.Cos(tilt), center.Y - hole * Math.Sin(tilt)), new Size(hole, hole), 0, true, SweepDirection.Counterclockwise, true, true);
-            }
-            pen.LineTo(new Point(rect.Right - corner, rect.Top), true, true);
-            pen.QuadraticBezierTo(rect.TopRight, new Point(rect.Right, rect.Top + corner), true, true);
-            pen.LineTo(new Point(rect.Right, rect.Bottom - 4), true, true);
-            var x = rect.Right;
-            for (var step = 0; x > rect.Left + 12; step++)
-            {
-                double wide = 7 + step * 7 % 6, deep = step * 5 % 7 * 0.55;
-                pen.QuadraticBezierTo(new Point(x - wide / 2, rect.Bottom - deep - (step % 2 == 0 ? 1.4 : -0.4)), new Point(x - wide, rect.Bottom - deep), true, true);
-                x -= wide;
-            }
-            pen.LineTo(new Point(rect.Left, rect.Bottom - 3), true, true);
-        });
-    }
+        var corner = new Size(radius, radius);
+        pen.BeginFigure(new(rect.Left + radius, rect.Top), true, true);
+        pen.LineTo(new(rect.Right - radius, rect.Top), true, true);
+        pen.ArcTo(new(rect.Right, rect.Top + radius), corner, 0, false, SweepDirection.Clockwise, true, true);
+        pen.LineTo(new(rect.Right, rect.Bottom - fold), true, false);
+        pen.LineTo(new(rect.Right - fold, rect.Bottom), true, false);
+        pen.LineTo(new(rect.Left + radius, rect.Bottom), true, true);
+        pen.ArcTo(new(rect.Left, rect.Bottom - radius), corner, 0, false, SweepDirection.Clockwise, true, true);
+        pen.LineTo(new(rect.Left, rect.Top + radius), true, true);
+        pen.ArcTo(new(rect.Left + radius, rect.Top), corner, 0, false, SweepDirection.Clockwise, true, true);
+    });
+
+    static Geometry Shop(Rect rect, double top, double bottom) => Paint.Path(pen =>
+    {
+        var roof = new Size(top, top);
+        var baseCorner = new Size(bottom, bottom);
+        pen.BeginFigure(new(rect.Left + top, rect.Top), true, true);
+        pen.LineTo(new(rect.Right - top, rect.Top), true, true);
+        pen.ArcTo(new(rect.Right, rect.Top + top), roof, 0, false, SweepDirection.Clockwise, true, true);
+        pen.LineTo(new(rect.Right, rect.Bottom - bottom), true, true);
+        pen.ArcTo(new(rect.Right - bottom, rect.Bottom), baseCorner, 0, false, SweepDirection.Clockwise, true, true);
+        pen.LineTo(new(rect.Left + bottom, rect.Bottom), true, true);
+        pen.ArcTo(new(rect.Left, rect.Bottom - bottom), baseCorner, 0, false, SweepDirection.Clockwise, true, true);
+        pen.LineTo(new(rect.Left, rect.Top + top), true, true);
+        pen.ArcTo(new(rect.Left + top, rect.Top), roof, 0, false, SweepDirection.Clockwise, true, true);
+    });
 
     /// <summary>
     /// Corners like an old plaque, each with a small bite. The top ones can instead be two scallops,
@@ -251,10 +277,12 @@ static class Shapes
         }, true, true);
     });
 
-    /// <summary>What hangs from the top of a window: the pencil theme's tape or the jade theme's clasp. Titles keep clear of it.</summary>
+    /// <summary>The part of the trim in the title row. The ears and awning lie above the lettering.</summary>
     public static Rect Ornament(Shape shape, Rect window) => shape switch
     {
-        Shape.Pencil => new Rect(window.Left + window.Width * 0.58 - 31, window.Top + 3, 62, 16),
+        Shape.Ink => new Rect(window.Left + window.Width * 0.56 - 36, window.Top + 15, 72, 12),
+        Shape.Pencil => new Rect(window.Left + window.Width * 0.57 - 31, window.Top + 4, 62, 33),
+        Shape.Honey => new Rect(window.Left + window.Width * 0.56 - 21, window.Top + 10, 42, 30),
         Shape.Jade => new Rect(window.Left + window.Width / 2 - 25, window.Top + 5, 50, 21),
         _ => Rect.Empty
     };
@@ -266,12 +294,16 @@ static class Shapes
         double left = window.Left, top = window.Top, right = window.Right, bottom = window.Bottom;
         switch (theme.Shape)
         {
+            case Shape.Ink:
+                Face(dc, theme.Colors.Ink, new(ornament.Left + ornament.Width / 2, top));
+                break;
             case Shape.Pencil:
-                // A strip of paper tape over the wire holes.
-                dc.PushTransform(new RotateTransform(-3, ornament.Left + ornament.Width / 2, ornament.Top + ornament.Height / 2));
-                dc.DrawRectangle(Paint.Brush(theme.Colors.Answers, 0.75), null, ornament);
-                for (var x = ornament.Left + 6; x < ornament.Right; x += 12) dc.DrawRectangle(Paint.Brush(Colors.White, 0.45), null, new Rect(x, ornament.Top, 5, ornament.Height));
-                dc.Pop();
+                Bind(dc, window);
+                Daisy(dc, new(ornament.Left + ornament.Width / 2, top));
+                break;
+            case Shape.Honey:
+                Awning(dc, window);
+                Cherries(dc, new(ornament.Left + ornament.Width / 2, top));
                 break;
             case Shape.Jade:
                 dc.DrawGeometry(null, Paint.Pen(Gold, 0.9), Outline(Shape.Jade, Role.Window, window, 4.5));
@@ -296,6 +328,131 @@ static class Shapes
         }
     }
 
+    static void Face(DrawingContext dc, Color ink, Point center)
+    {
+        var line = Paint.Pen(ink, 1.65);
+        var dark = Paint.Brush(ink);
+        foreach (var side in new[] { -1, 1 })
+        {
+            Point At(double x, double y) => new(center.X + side * x, center.Y + y);
+            dc.DrawEllipse(Paint.Brush(Paint.Hex(0xF6A4A0)), null, At(43, 5.5), 5, 2.6);
+            dc.DrawEllipse(dark, null, At(10, 19), 1.8, 2.4);
+            dc.DrawEllipse(Paint.Brush(Paint.Hex(0xF39898)), null, At(20, 23), 4, 2);
+            dc.DrawLine(line, At(27, 19), At(35, 17));
+            dc.DrawLine(line, At(27, 23), At(34, 25));
+            dc.DrawGeometry(null, line, Paint.Path(pen =>
+            {
+                pen.BeginFigure(At(0, 22), false, false);
+                pen.QuadraticBezierTo(At(2.6, 26), At(5, 23), true, true);
+            }));
+        }
+        dc.DrawEllipse(dark, null, new(center.X, center.Y + 21), 1.6, 1.2);
+    }
+
+    static void Bind(DrawingContext dc, Rect window)
+    {
+        double left = window.Left, right = window.Right, bottom = window.Bottom;
+        dc.DrawGeometry(Paint.Brush(Paint.Hex(0xB0D6C2)), Paint.Pen(Mint, 1.2), Paint.Path(pen =>
+        {
+            pen.BeginFigure(new(right - Fold, bottom - 1), true, true);
+            pen.LineTo(new(right - Fold, bottom - Fold + 4), true, true);
+            pen.QuadraticBezierTo(new(right - Fold, bottom - Fold), new(right - Fold + 4, bottom - Fold), true, true);
+            pen.LineTo(new(right - 1, bottom - Fold), true, true);
+        }));
+
+        dc.DrawLine(Paint.Pen(Mint, 0.9, 0.42), new(left + 4.5, window.Top + 14), new(left + 4.5, bottom - 14));
+        var wire = Paint.Pen(Paint.Hex(0x94785C), 0.95);
+        var core = Paint.Brush(Paint.Hex(0xFFF3D7));
+        var intervals = Math.Max(1, (int)(window.Height / 30) - 1);
+        for (var index = 0; index <= intervals; index++)
+        {
+            var y = window.Top + 20 + (window.Height - 40) * index / intervals;
+            dc.DrawEllipse(Paint.Brush(Mint), null, new(left + 6, y), 2.8, 2.8);
+            dc.DrawRoundedRectangle(core, wire, new Rect(left - 2.2, y - 1.55, 9.7, 3.1), 1.55, 1.55);
+        }
+    }
+
+    static void Leaf(DrawingContext dc, Point center, double degrees, Color green)
+    {
+        dc.PushTransform(new RotateTransform(degrees, center.X, center.Y));
+        dc.DrawGeometry(Paint.Brush(green), null, Paint.Path(pen =>
+        {
+            var start = new Point(center.X - 8, center.Y);
+            pen.BeginFigure(start, true, true);
+            pen.QuadraticBezierTo(new(center.X, center.Y - 7), new(center.X + 8, center.Y), true, true);
+            pen.QuadraticBezierTo(new(center.X, center.Y + 7), start, true, true);
+        }));
+        dc.Pop();
+    }
+
+    static void Daisy(DrawingContext dc, Point center)
+    {
+        Point At(double x, double y) => new(center.X + x, center.Y + y);
+        dc.DrawGeometry(null, Paint.Pen(Mint, 1.6), Paint.Path(pen =>
+        {
+            pen.BeginFigure(At(-22, 35), false, false);
+            pen.QuadraticBezierTo(At(-1, 33), At(10, 18), true, true);
+        }));
+        Leaf(dc, At(-15, 27), 51, Paint.Hex(0x78AC87));
+        Leaf(dc, At(2, 31), 8, Paint.Hex(0x75AC79));
+        dc.DrawEllipse(Paint.Brush(Colors.White), null, At(-29, 22), 1.9, 1.9);
+        dc.DrawEllipse(Paint.Brush(Paint.Hex(0xE9B763)), null, At(28, 26), 2.4, 2.4);
+        var daisy = At(10, 17);
+        for (var i = 0; i < 7; i++)
+        {
+            dc.PushTransform(new RotateTransform(i * 360.0 / 7, daisy.X, daisy.Y));
+            dc.DrawEllipse(Paint.Brush(Paint.Hex(0xFFFEF6)), null, At(10, 10.2), 3.5, 5.1);
+            dc.Pop();
+        }
+        dc.DrawEllipse(Paint.Brush(Paint.Hex(0xF4B94F)), null, daisy, 4.1, 4.1);
+    }
+
+    static void Awning(DrawingContext dc, Rect window)
+    {
+        var trim = Paint.Pen(Caramel, 1);
+        dc.PushClip(new RectangleGeometry(new Rect(window.Left, window.Top + 10, window.Width, window.Height - 10)));
+        dc.DrawGeometry(null, trim, Outline(Shape.Honey, Role.Window, window, 4.5));
+        dc.Pop();
+
+        dc.PushClip(Outline(Shape.Honey, Role.Window, window, 2));
+        var yellow = Paint.Brush(Paint.Hex(0xFFBD60));
+        var cream = Paint.Brush(Paint.Hex(0xFFF8E8));
+        var panels = Math.Max(1, (int)Math.Round(window.Width / 25));
+        var width = window.Width / panels;
+        for (var i = 0; i < panels; i++)
+        {
+            double x = window.Left + i * width, y = window.Top;
+            dc.DrawGeometry(i % 2 == 0 ? yellow : cream, null, Paint.Path(pen =>
+            {
+                pen.BeginFigure(new(x, y), true, true);
+                pen.LineTo(new(x, y + 4), false, true);
+                pen.QuadraticBezierTo(new(x + width / 2, y + 14), new(x + width, y + 4), true, true);
+                pen.LineTo(new(x + width, y), false, true);
+            }));
+        }
+        dc.Pop();
+    }
+
+    static void Cherries(DrawingContext dc, Point center)
+    {
+        Point At(double x, double y) => new(center.X + x, center.Y + y);
+        var green = Paint.Hex(0x54774E);
+        dc.DrawGeometry(null, Paint.Pen(green, 1.65), Paint.Path(pen =>
+        {
+            pen.BeginFigure(At(-8, 27), false, false);
+            pen.QuadraticBezierTo(At(0, 21), At(2, 12), true, true);
+            pen.QuadraticBezierTo(At(8, 18), At(9, 28), true, true);
+        }));
+        Leaf(dc, At(-5, 14), -17, green);
+        foreach (var side in new[] { -1, 1 })
+        {
+            double x = side * 8, y = 30 + side;
+            dc.DrawEllipse(Paint.Brush(Paint.Hex(0xAA4938)), null, At(x, y), 7.2, 7);
+            dc.DrawEllipse(Paint.Brush(Paint.Hex(0xF47761)), null, At(x, y - 0.65), 6.4, 6.1);
+            dc.DrawEllipse(Paint.Brush(Paint.Hex(0xFFF9E5)), null, At(x - 2.4, y - 3), 1.6, 1.25);
+        }
+    }
+
     /// <summary>A jade ring on a gold cord, closing the collar.</summary>
     static void Clasp(DrawingContext dc, Point middle)
     {
@@ -315,7 +472,7 @@ static class Shapes
             new CombinedGeometry(GeometryCombineMode.Exclude, new EllipseGeometry(middle, 10, 10), new EllipseGeometry(middle, 3.6, 3.6)));
     }
 
-    /// <summary>What the chosen pet stands on in the picker: a blob of paint, a crayon scribble, a full moon or a lit platform.</summary>
+    /// <summary>Each theme lends the selected pet its own backdrop.</summary>
     public static void Spot(DrawingContext dc, Theme theme, Rect cell, Color color, bool isHint, double dpi)
     {
         var center = new Point(cell.Left + cell.Width / 2, cell.Top + cell.Height / 2);
@@ -326,10 +483,33 @@ static class Shapes
                 Box(dc, theme, cell, color, 0, Role.Card, dpi);
                 break;
             case Shape.Ink:
-                dc.DrawGeometry(Paint.Brush(color), isHint ? null : Paint.Pen(theme.Colors.Ink, 1.7), Outline(Shape.Ink, Role.Blob, Around(122, 96)));
+                var mint = Paint.Hex(0x4A896E);
+                var blob = Around(122, 88);
+                dc.DrawGeometry(Paint.Brush(Paint.Hex(0xC9EEDC), isHint ? 0.52 : 1), isHint ? null : Paint.Pen(mint, 1.5),
+                    Outline(Shape.Ink, Role.Blob, blob));
+                if (!isHint)
+                {
+                    var accent = Paint.Pen(mint, 2.6);
+                    dc.DrawLine(accent, new(blob.X + 114, blob.Y + 13), new(blob.X + 119, blob.Y + 6));
+                    dc.DrawLine(accent, new(blob.X + 121, blob.Y + 20), new(blob.X + 129, blob.Y + 17));
+                }
                 break;
             case Shape.Pencil:
-                dc.DrawGeometry(null, Paint.Pen(color, 7, 0.85), Scribble(Around(118, 78)));
+                dc.DrawGeometry(null, Paint.Pen(Paint.Hex(0xB2D595), 3.8, isHint ? 0.32 : 0.78), Scribble(Around(112, 66)));
+                break;
+            case Shape.Honey:
+                var caramel = Paint.Hex(0xCB914D);
+                dc.DrawGeometry(Paint.Brush(Paint.Hex(0xFFE39B), isHint ? 0.45 : 1),
+                    isHint ? null : Paint.Pen(caramel, 1.3), BiscuitSpot(Around(124, 84)));
+                if (!isHint)
+                {
+                    var dots = new Pen(Paint.Brush(caramel), 1.6)
+                    {
+                        DashCap = PenLineCap.Round, DashStyle = new DashStyle([0.5 / 1.6, 4.5 / 1.6], 0)
+                    };
+                    dots.Freeze();
+                    dc.DrawEllipse(null, dots, center, 53, 33);
+                }
                 break;
             case Shape.Jade:
                 dc.DrawEllipse(Paint.Brush(color, isHint ? 1 : 0.6), null, center, 50, 50);
@@ -346,18 +526,35 @@ static class Shapes
         }
     }
 
-    /// <summary>Back and forth inside an oval, the way a crayon fills one in.</summary>
+    /// <summary>Short, slightly uneven strokes across a patch of paper.</summary>
     static Geometry Scribble(Rect rect) => Paint.Path(pen =>
     {
-        const int strokes = 19;
+        const int strokes = 18;
         var middle = new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
         for (var index = 0; index <= strokes; index++)
         {
             var part = (double)index / strokes * 2 - 1;
-            var isUp = index % 2 == 0;
-            var reach = Math.Sqrt(Math.Max(0, 1 - part * part)) * rect.Height / 2 + index * 5 % 4;
-            var point = new Point(middle.X + part * rect.Width / 2 + (isUp ? 5 : -5), middle.Y + (isUp ? -reach : reach));
-            if (index == 0) pen.BeginFigure(point, false, false); else pen.LineTo(point, true, true);
+            var reach = Math.Sqrt(1 - 0.88 * part * part) * rect.Width / 2;
+            var y = middle.Y + part * rect.Height / 2;
+            var tilt = reach * 0.09;
+            var left = middle.X - reach + index * 5 % 9 - 4;
+            var right = middle.X + reach + index * 7 % 11 - 5;
+            pen.BeginFigure(new(left, y + tilt), false, false);
+            pen.QuadraticBezierTo(new(middle.X, y + index * 3 % 5 - 2), new(right, y - tilt), true, true);
+        }
+    });
+
+    static Geometry BiscuitSpot(Rect rect) => Paint.Path(pen =>
+    {
+        const double step = 2 * Math.PI / 14;
+        Point Edge(double angle, double radius) => new(
+            rect.X + (1 + Math.Cos(angle) * radius) * rect.Width / 2,
+            rect.Y + (1 + Math.Sin(angle) * radius) * rect.Height / 2);
+        pen.BeginFigure(Edge(0, 0.93), true, true);
+        for (var i = 1; i <= 14; i++)
+        {
+            var end = i * step;
+            pen.QuadraticBezierTo(Edge(end - step / 2, 1.09), Edge(end, 0.93), true, true);
         }
     });
 }

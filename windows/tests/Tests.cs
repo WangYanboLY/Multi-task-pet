@@ -21,9 +21,20 @@ static class Tests
     static int Main(string[] arguments)
     {
         if (arguments[0] == "live") return Live.Run(arguments[1], arguments[2], arguments[3]);
-        _ = new Application();
-        Rules();
-        Draw(arguments[1]);
+        // Read only the collector's demo data. Keep the test skins and look.json private to this run.
+        var temp = Environment.GetEnvironmentVariable("RUNNER_TEMP") ?? Path.GetTempPath();
+        var demo = Path.Combine(temp, "user", ".agent-pet");
+        var home = Directory.CreateDirectory(Path.Combine(temp, Path.GetRandomFileName())).FullName;
+        try
+        {
+            Environment.SetEnvironmentVariable("AGENT_PET_HOME", home);
+            foreach (var name in new[] { "tasks.json", "conversations.json", "resolved-tasks.json", "thoughts.jsonl" })
+                File.Copy(Path.Combine(demo, name), Path.Combine(home, name));
+            _ = new Application();
+            Rules(home);
+            Draw(arguments[1]);
+        }
+        finally { Directory.Delete(home, true); }
         Console.WriteLine(failures == 0 ? "All checks passed" : $"{failures} checks failed");
         return failures;
     }
@@ -34,8 +45,9 @@ static class Tests
         if (!passed) failures++;
     }
 
-    static void Rules()
+    static void Rules(string testHome)
     {
+        if (Storage.Home != testHome) throw new InvalidOperationException("Draw needs its isolated test folder");
         var id = Guid.NewGuid().ToString();
         Check(Links.ForTask("codex:" + id, "Codex", null) == "codex://threads/" + id, "Codex conversations open by their ID");
         Check(Links.ForTask("claude-code:x", "Claude", "claude://code/continue?session=local_" + id) != null, "Claude Code sessions open in the desktop app");
@@ -105,24 +117,41 @@ static class Tests
         var dashboard = new Dashboard(store);
         store.Look.Changed += dashboard.Dress;
         var picker = new LookPicker(store.Look);
-        foreach (var theme in store.Look.Themes)
+        foreach (var theme in store.Look.Themes) Render(theme, theme.Id);
+
+        // Add only static artwork after drawing the default picker, then exercise the normal refresh path.
+        var line = store.Look.Themes.Single(theme => theme.Id == "line");
+        foreach (var pet in line.Pets)
+        {
+            var target = Directory.CreateDirectory(Path.Combine(Storage.PathOf("skins"), "自选", pet.Name));
+            File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skins", "line", pet.Id, "idle.png"),
+                Path.Combine(target.FullName, "idle.png"));
+        }
+        store.Look.Refresh();
+        var custom = store.Look.Themes.SingleOrDefault(theme => theme.Id == "pictures/自选");
+        Check(custom is { Name: "自选", Shape: Shape.Honey } && custom.Pets.Count == line.Pets.Count
+            && custom.Pets.All(pet => pet is PicturePet picture && picture.For(new Pose()) != null),
+            "a local picture theme uses the honey frame and loads every static pet");
+        if (custom != null) Render(custom, "custom");
+
+        void Render(Theme theme, string key)
         {
             store.Look.Choose(theme);
             foreach (var lane in Lanes.All)
             {
                 dashboard.Show(lane);
-                Save(dashboard, 1, folder, $"{theme.Id}-{Lanes.Key(lane)}");
+                Save(dashboard, 1, folder, $"{key}-{Lanes.Key(lane)}");
             }
             dashboard.ShowAll();
-            Save(dashboard, 1, folder, $"{theme.Id}-all");
-            Save(picker, 1, folder, $"{theme.Id}-picker");
-            Save(new PetView(store), 1, folder, $"{theme.Id}-pet");
+            Save(dashboard, 1, folder, $"{key}-all");
+            Save(picker, 1, folder, $"{key}-picker");
+            Save(new PetView(store), 1, folder, $"{key}-pet");
             foreach (var scale in new[] { 1, 1.25, 1.5, 2 })
             {
                 dashboard.Show(Lane.Answers);
-                Save(dashboard, scale, folder, $"{theme.Id}-answers@{scale * 100}");
-                Save(picker, scale, folder, $"{theme.Id}-picker@{scale * 100}");
-                Save(new PetView(store), scale, folder, $"{theme.Id}-pet@{scale * 100}");
+                Save(dashboard, scale, folder, $"{key}-answers@{scale * 100}");
+                Save(picker, scale, folder, $"{key}-picker@{scale * 100}");
+                Save(new PetView(store), scale, folder, $"{key}-pet@{scale * 100}");
                 Check(IsTidy(dashboard, theme) && IsTidy(picker, theme), $"{theme.Name} at {scale:0%}: nothing covers a title and nothing is cut off");
             }
         }

@@ -40,13 +40,18 @@ enum SkinLibrary {
             let colors: PanelTheme.Colors
             let pets: [Entry]
         }
+        let customColors: PanelTheme.Colors?
         let themes: [Theme]
     }
 
-    static let bundled: [PanelTheme] = {
+    private static let manifest: Manifest? = {
         guard let folder = Bundle.main.resourceURL?.appendingPathComponent("skins"),
-              let data = try? Data(contentsOf: folder.appendingPathComponent("skins.json")),
-              let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else { return [] }
+              let data = try? Data(contentsOf: folder.appendingPathComponent("skins.json")) else { return nil }
+        return try? JSONDecoder().decode(Manifest.self, from: data)
+    }()
+
+    static let bundled: [PanelTheme] = {
+        guard let folder = Bundle.main.resourceURL?.appendingPathComponent("skins"), let manifest else { return [] }
         return manifest.themes.compactMap { theme in
             guard theme.hidden != true else { return nil }
             let pets = theme.pets.compactMap { pet in
@@ -65,9 +70,9 @@ enum SkinLibrary {
                     Pet(id: theme.lastPathComponent + "/" + pet.lastPathComponent, name: pet.lastPathComponent, art: .pictures($0))
                 }
             }
-            guard let look = bundled.first ?? Optional(.pixel), !pets.isEmpty else { return nil }
+            guard !pets.isEmpty else { return nil }
             return PanelTheme(id: "pictures/" + theme.lastPathComponent, name: theme.lastPathComponent,
-                              style: look.style, colors: look.colors, pets: pets)
+                              style: .honey, colors: manifest?.customColors ?? bundled.first?.colors ?? PanelTheme.pixel.colors, pets: pets)
         }
     }
 

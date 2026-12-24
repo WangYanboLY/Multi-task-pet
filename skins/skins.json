@@ -1,10 +1,14 @@
 {
+  "customColors": {
+    "desk": "#FFE5A3", "paper": "#FFFBEC", "card": "#FFFEF8", "ink": "#633D2C", "muted": "#86654D",
+    "running": "#BDDFBA", "answers": "#FFD071", "attention": "#FF9D88", "laneInk": "#573425"
+  },
   "themes": [
     {
       "id": "line", "name": "线条", "shape": "ink",
       "colors": {
-        "desk": "#FDE7D3", "paper": "#FFFCF6", "card": "#FFFFFF", "ink": "#3B2B28", "muted": "#8C7B73",
-        "running": "#B9E3A8", "answers": "#FFD97A", "attention": "#FF9E8F", "laneInk": "#3B2B28"
+        "desk": "#FFE2D9", "paper": "#FFFCF6", "card": "#FFFFFF", "ink": "#493532", "muted": "#80645E",
+        "running": "#B5E5D0", "answers": "#FFD97A", "attention": "#FF9E8F", "laneInk": "#493532"
       },
       "pets": [
         {"id": "dog", "name": "趴趴狗"}, {"id": "penguin", "name": "胖企鹅"}, {"id": "cat", "name": "懒懒猫"},
@@ -15,8 +19,8 @@
     {
       "id": "pencil", "name": "简笔彩铅", "shape": "pencil",
       "colors": {
-        "desk": "#DCEBF3", "paper": "#FFFDF7", "card": "#FFFFFF", "ink": "#5A4238", "muted": "#94847A",
-        "running": "#BFDDA6", "answers": "#F9D786", "attention": "#F3A597", "laneInk": "#5A4238"
+        "desk": "#D6EDE4", "paper": "#FFFEF6", "card": "#FFFFFF", "ink": "#345951", "muted": "#607A70",
+        "running": "#C3E1A9", "answers": "#F9D786", "attention": "#F3A597", "laneInk": "#345951"
       },
       "pets": [
         {"id": "cat", "name": "耳机猫"}, {"id": "shiba", "name": "柴犬"}, {"id": "penguin", "name": "胖企鹅"},
