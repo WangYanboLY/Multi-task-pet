@@ -4,14 +4,10 @@ import SwiftUI
 import UserNotifications
 
 private enum Palette {
-    static let ink = Color(red: 0.91, green: 0.94, blue: 0.99)
-    static let muted = Color(red: 0.60, green: 0.67, blue: 0.78)
-    static let panel = Color(red: 0.075, green: 0.095, blue: 0.16)
-    static let card = Color(red: 0.12, green: 0.15, blue: 0.23)
-    static let line = Color.white.opacity(0.09)
-    static let mint = Color(red: 0.42, green: 0.92, blue: 0.77)
-    static let amber = Color(red: 1.00, green: 0.79, blue: 0.36)
-    static let sky = Color(red: 0.51, green: 0.76, blue: 1.00)
+    static let runningBadge = Color(red: 0.80, green: 0.93, blue: 0.45)
+    static let unreadBadge = Color(red: 0.97, green: 0.81, blue: 0.37)
+    static let familyBadge = Color(red: 0.97, green: 0.32, blue: 0.17)
+    static let petShadow = Color(red: 0.149, green: 0.216, blue: 0.796)
 }
 
 private struct TaskSnapshot: Decodable {
@@ -122,7 +118,6 @@ private enum ConversationFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String { self == .active ? "活跃对话" : "需要处理" }
     var emptyMessage: String { self == .active ? "当前没有活跃对话" : "当前没有需要处理的对话" }
-    var tint: Color { self == .active ? Palette.mint : StatusStyle.color("failed") }
 }
 
 @MainActor
@@ -306,6 +301,14 @@ private enum TimeText {
         return formatter.string(from: date)
     }
 
+    /// Clock time for today, with the date in front for anything older.
+    static func compact(_ raw: String?) -> String {
+        guard let parsed = date(raw) else { return "时间未知" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = Calendar.current.isDateInToday(parsed) ? "HH:mm" : "MM-dd HH:mm"
+        return formatter.string(from: parsed)
+    }
+
     static func shortTime(_ raw: String?) -> String {
         guard let parsed = date(raw) else { return "时间未知" }
         let formatter = DateFormatter()
@@ -327,17 +330,6 @@ private enum StatusStyle {
         default: return "未知"
         }
     }
-
-    static func color(_ status: String) -> Color {
-        switch status.lowercased() {
-        case "working": return Palette.mint
-        case "waiting": return Color(red: 1, green: 0.77, blue: 0.43)
-        case "done": return Color(red: 0.62, green: 0.72, blue: 0.87)
-        case "failed": return Color(red: 1, green: 0.50, blue: 0.58)
-        case "idle": return Color(red: 0.62, green: 0.69, blue: 0.82)
-        default: return Color(red: 0.68, green: 0.64, blue: 0.92)
-        }
-    }
 }
 
 private enum SourceStyle {
@@ -352,16 +344,6 @@ private enum SourceStyle {
         case "claude": return "Claude"
         case "chatgpt", "gpt": return "ChatGPT"
         default: return source.isEmpty ? "其他" : source
-        }
-    }
-
-    static func color(_ source: String) -> Color {
-        switch normalized(source) {
-        case "codex": return Color(red: 0.46, green: 0.84, blue: 0.95)
-        case "claude_code", "claudecode": return Color(red: 0.98, green: 0.68, blue: 0.50)
-        case "claude": return Color(red: 0.98, green: 0.72, blue: 0.59)
-        case "chatgpt", "gpt": return Color(red: 0.53, green: 0.89, blue: 0.72)
-        default: return Palette.muted
         }
     }
 }
@@ -399,209 +381,170 @@ private enum DestinationURL {
 }
 
 private struct PetView: View {
+    static let size = NSSize(width: 118, height: 142)
+    /// Room above the count circles for a hop.
+    private static let headroom: CGFloat = 16
+
     @ObservedObject var store: TaskStore
     @ObservedObject var inbox: AnswerInbox
+    @ObservedObject var look: PetLook
     let onHover: (Bool) -> Void
+    @StateObject private var motion = PetMotion()
+    @State private var unread = 0
 
     var body: some View {
-        ZStack {
+        let pose = motion.pose
+        let rise = CGFloat(pose.lift) * 3.5
+        ZStack(alignment: .topLeading) {
+            Color.clear
             Ellipse()
-                .fill(Color.black.opacity(0.18))
-                .frame(width: 82, height: 15)
-                .offset(y: 49)
-
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .fill(Color(red: 0.20, green: 0.53, blue: 0.55))
-                .frame(width: 26, height: 49)
-                .rotationEffect(.degrees(-25))
-                .offset(x: -29, y: -28)
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .fill(Color(red: 0.20, green: 0.53, blue: 0.55))
-                .frame(width: 26, height: 49)
-                .rotationEffect(.degrees(25))
-                .offset(x: 29, y: -28)
-
-            RoundedRectangle(cornerRadius: 42, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.59, green: 1.0, blue: 0.87),
-                                              Color(red: 0.19, green: 0.68, blue: 0.72)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 92, height: 88)
-                .overlay(alignment: .topLeading) {
-                    Ellipse().fill(Color.white.opacity(0.23))
-                        .frame(width: 49, height: 20).rotationEffect(.degrees(-28))
-                        .offset(x: 15, y: 8)
-                }
-                .shadow(color: Color(red: 0.15, green: 0.64, blue: 0.66).opacity(0.55), radius: 12, y: 5)
-                .offset(y: 6)
-
-            HStack(spacing: 25) {
-                Capsule().fill(Color(red: 0.07, green: 0.22, blue: 0.31)).frame(width: 7, height: 13)
-                Capsule().fill(Color(red: 0.07, green: 0.22, blue: 0.31)).frame(width: 7, height: 13)
-            }.offset(y: 1)
-
-            HStack(spacing: 46) {
-                Circle().fill(Color(red: 1, green: 0.59, blue: 0.68).opacity(0.6)).frame(width: 12, height: 8)
-                Circle().fill(Color(red: 1, green: 0.59, blue: 0.68).opacity(0.6)).frame(width: 12, height: 8)
-            }.offset(y: 18)
-
-            Text("⌣").font(.system(size: 25, weight: .bold, design: .rounded))
-                .foregroundStyle(Color(red: 0.07, green: 0.22, blue: 0.31))
-                .offset(y: 13)
-
-            metric(store.activeCount, color: Palette.mint, label: "正在运行的对话", diameter: 26)
-                .offset(x: 43, y: 17)
-            metric(inbox.unreadCount, color: Palette.amber, label: "未查看的新回答", diameter: 31)
-                .offset(x: 42, y: 45)
-            metric(store.activeFamilyCount, color: Palette.sky, label: "活跃对话族", diameter: 23)
-                .offset(x: 16, y: 50)
-        }
-        .frame(width: 118, height: 126)
-        .contentShape(Rectangle())
-        .onHover(perform: onHover)
-        .accessibilityLabel("Agent Pet，\(store.activeCount) 个运行中的对话，\(inbox.unreadCount) 个未查看的新回答，\(store.activeFamilyCount) 个活跃对话族，悬停查看详情")
-    }
-
-    private func metric(_ count: Int, color: Color, label: String, diameter: CGFloat) -> some View {
-        Circle()
-            .fill(color)
-            .frame(width: diameter, height: diameter)
-            .overlay {
-                Text(count > 9 ? "9+" : "\(count)")
-                    .font(.system(size: diameter < 25 ? 9 : (diameter > 30 ? 11 : 10),
-                                  weight: .bold, design: .rounded))
-                    .foregroundStyle(Color(red: 0.06, green: 0.16, blue: 0.23))
+                .fill(Palette.petShadow)
+                .frame(width: 95 - rise * 2, height: 10.5)
+                .offset(x: 7 + rise, y: 113)
+            MorphingPet(skin: look.skin, pose: pose)
+                .offset(x: 2, y: 36 - rise)
+            Group {
+                CountBadge(count: store.activeCount, color: Palette.runningBadge,
+                           label: "正在运行的对话", diameter: 21)
+                    .position(x: 20.5, y: 22)
+                CountBadge(count: inbox.unreadCount, color: Palette.unreadBadge,
+                           label: "未查看的新回答", diameter: 29)
+                    .position(x: 51, y: 25.5)
+                CountBadge(count: store.activeFamilyCount, color: Palette.familyBadge,
+                           label: "活跃对话族", diameter: 23)
+                    .position(x: 79, y: 14)
             }
-            .overlay(Circle().stroke(Color.white.opacity(0.92), lineWidth: 1.5))
-            .help("\(label)：\(count)")
+            .offset(y: pose.lift > 0 ? -rise : (pose.bent ? 1 : 0))
+            if pose.asleep {
+                PetDream(frame: pose.dream).offset(x: 92, y: 0)
+            }
+        }
+        .offset(y: Self.headroom)
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            if hovering { motion.hop() }
+            onHover(hovering)
+        }
+        .onAppear {
+            unread = inbox.unreadCount
+            motion.isWorking = store.activeCount > 0
+        }
+        .onChange(of: store.activeCount) { motion.isWorking = $0 > 0 }
+        .onChange(of: inbox.unreadCount) { count in
+            if count > unread { motion.hop(times: 2) }
+            unread = count
+        }
+        .onChange(of: look.skin.id) { _ in motion.hop() }
+        .accessibilityLabel("Agent Pet，\(store.activeCount) 个运行中的对话，\(inbox.unreadCount) 个未查看的新回答，\(store.activeFamilyCount) 个活跃对话族，悬停查看详情")
     }
 }
 
-private struct StatusPill: View {
+private struct StatusTag: View {
+    @Environment(\.pixelTheme) private var theme
     let status: String
 
     var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(StatusStyle.color(status)).frame(width: 6, height: 6)
-            Text(StatusStyle.label(status)).font(.system(size: 11, weight: .semibold))
+        HStack(spacing: 6) {
+            Rectangle().fill(theme.status(status)).frame(width: 8, height: 8)
+                .padding(2).background(theme.ink)
+            PixelText(StatusStyle.label(status)).foregroundStyle(theme.ink)
         }
-        .foregroundStyle(StatusStyle.color(status))
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(StatusStyle.color(status).opacity(0.13), in: Capsule())
     }
 }
 
-private struct SourcePill: View {
+private struct SourceTag: View {
+    @Environment(\.pixelTheme) private var theme
     let source: String
 
     var body: some View {
-        Text(SourceStyle.label(source))
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(SourceStyle.color(source))
-            .padding(.horizontal, 7).padding(.vertical, 4)
-            .background(SourceStyle.color(source).opacity(0.13), in: Capsule())
+        PixelText(SourceStyle.label(source))
+            .foregroundStyle(theme.card)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(theme.ink)
+    }
+}
+
+private struct NewTag: View {
+    @Environment(\.pixelTheme) private var theme
+
+    var body: some View {
+        PixelText("新")
+            .foregroundStyle(theme.activeInk)
+            .padding(.horizontal, 3).padding(.vertical, 1)
+            .pixelFrame(theme.attention, line: theme.ink)
+            .accessibilityLabel("未查看的新回答")
+    }
+}
+
+/// Wraps its label in a button only when there is a conversation to open.
+private struct OpenLink<Label: View>: View {
+    let action: (() -> Void)?
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        if let action {
+            Button(action: action) { label.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help("打开对话")
+        } else {
+            label
+        }
     }
 }
 
 private struct TaskRow: View {
+    @Environment(\.pixelTheme) private var theme
     let task: AgentTask
     let isUnread: Bool
     let onOpen: (AgentTask) -> Void
     let onResolve: (AgentTask) -> Void
 
+    private var open: (() -> Void)? { task.destination == nil ? nil : { onOpen(task) } }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .top, spacing: 8) {
-                if isUnread {
-                    Circle().fill(Palette.amber).frame(width: 7, height: 7).padding(.top, 4)
-                        .accessibilityLabel("未查看的新回答")
-                }
-                if task.destination != nil {
-                    Button { onOpen(task) } label: { titleLabel }
-                        .buttonStyle(.plain)
-                        .help("打开对话")
-                } else {
-                    titleLabel
-                }
-                Toggle("已处理", isOn: Binding(
-                    get: { false },
-                    set: { if $0 { onResolve(task) } }
-                ))
-                .toggleStyle(.checkbox)
-                .font(.system(size: 11))
-                .fixedSize()
-                .padding(.horizontal, 3)
-                .padding(.vertical, 5)
-                .contentShape(Rectangle())
-                .help("将这条任务标记为已处理")
-                if task.destination != nil {
-                    Button {
-                        onOpen(task)
-                    } label: {
-                        Image(systemName: "arrow.up.right.square")
-                            .font(.system(size: 14, weight: .medium))
-                            .frame(width: 30, height: 30)
-                            .contentShape(Rectangle())
+        HStack(alignment: .top, spacing: 8) {
+            PixelCheckbox(title: "", isOn: false) { onResolve(task) }
+                .help("标记为已处理")
+            OpenLink(action: open) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .top, spacing: 6) {
+                        if isUnread { NewTag() }
+                        PixelText(task.displayTitle, bold: true, limit: 2)
+                            .foregroundStyle(theme.ink)
+                            .padding(.top, 3)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Palette.muted)
-                    .help("打开对话")
+                    if task.hasDistinctTopicLabel {
+                        PixelText(task.title, limit: 2).foregroundStyle(theme.muted)
+                    }
+                    if let detail = task.detail, !detail.isEmpty {
+                        PixelText(detail, limit: 2).foregroundStyle(theme.muted)
+                    }
+                    HStack(spacing: 8) {
+                        StatusTag(status: task.normalizedStatus)
+                        SourceTag(source: task.source)
+                        if let progress = task.observedProgress {
+                            PixelText(progress).foregroundStyle(theme.ink)
+                        }
+                        Spacer(minLength: 0)
+                        PixelText(TimeText.compact(task.updatedAt)).foregroundStyle(theme.muted)
+                            .help("更新：\(TimeText.display(task.updatedAt))")
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if task.destination != nil {
-                Button { onOpen(task) } label: { taskDetails }
-                    .buttonStyle(.plain)
+            if let open {
+                Button(action: open) { PixelIcon.open.frame(width: 24, height: 24) }
+                    .buttonStyle(PixelButtonStyle())
                     .help("打开对话")
-            } else {
-                taskDetails
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(11)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private var titleLabel: some View {
-        Text(task.displayTitle)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Palette.ink)
-            .lineLimit(2)
-            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-            .contentShape(Rectangle())
-    }
-
-    private var taskDetails: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if task.hasDistinctTopicLabel {
-                Text(task.title)
-                    .font(.system(size: 10))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(2)
-            }
-            if let detail = task.detail, !detail.isEmpty {
-                Text(detail).font(.system(size: 11)).foregroundStyle(Palette.muted).lineLimit(2)
-            }
-            HStack(spacing: 6) {
-                SourcePill(source: task.source)
-                StatusPill(status: task.status)
-                if let progress = task.observedProgress {
-                    Text(progress)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 7).padding(.vertical, 4)
-                        .background(Color.white.opacity(0.08), in: Capsule())
-                }
-                Spacer(minLength: 0)
-            }
-            Text("更新：\(TimeText.display(task.updatedAt))")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(Palette.muted)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+        .padding(.vertical, 10)
     }
 }
 
 private struct FamilyCard: View {
+    @Environment(\.pixelTheme) private var theme
     let family: TaskFamily
     let unreadIDs: Set<String>
     let compactWhenCollapsed: Bool
@@ -612,47 +555,35 @@ private struct FamilyCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+                expanded.toggle()
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 7) {
-                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Palette.mint)
-                        Text(family.name)
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Palette.ink)
-                            .lineLimit(2)
+                    HStack(alignment: .center, spacing: 8) {
+                        (expanded ? PixelIcon.down : PixelIcon.right).frame(width: 14, height: 14)
+                        PixelText(family.name, bold: true, limit: 2)
                         Spacer(minLength: 8)
                         if !compactWhenCollapsed {
-                            Text("\(family.tasks.count) 项")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Palette.muted)
+                            PixelText("\(family.tasks.count) 项").foregroundStyle(theme.muted)
                         }
                     }
+                    .foregroundStyle(theme.ink)
                     if !compactWhenCollapsed {
-                        Text(family.statusSummary)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
+                        PixelText(family.statusSummary).foregroundStyle(theme.muted)
                     }
                     if !expanded && !compactWhenCollapsed {
                         ForEach(Array(family.tasks.prefix(3))) { task in
-                            Text("· \(task.displayTitle)")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Palette.muted)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            HStack(spacing: 8) {
+                                Rectangle().fill(theme.ink).frame(width: 4, height: 4)
+                                PixelText(task.displayTitle, limit: 1).foregroundStyle(theme.ink)
+                            }
                         }
                         if family.tasks.count > 3 {
-                            Text("还有 \(family.tasks.count - 3) 项")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Palette.muted)
+                            PixelText("还有 \(family.tasks.count - 3) 项").foregroundStyle(theme.muted)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
+                .padding(10)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -660,18 +591,18 @@ private struct FamilyCard: View {
             .accessibilityValue(expanded ? "已展开" : "已折叠")
 
             if expanded {
-                VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(family.tasks) { task in
+                        Rectangle().fill(theme.ink).frame(height: 2)
                         TaskRow(task: task, isUnread: unreadIDs.contains(task.id),
                                 onOpen: onOpen, onResolve: onResolve)
+                            .padding(.horizontal, 10)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 12)
             }
         }
-        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Palette.line, lineWidth: 1))
+        .padding(2)
+        .pixelFrame(theme.card, line: theme.ink, shadow: theme.shadow)
     }
 }
 
@@ -687,11 +618,14 @@ private final class DashboardRoute: ObservableObject {
 }
 
 private struct DashboardView: View {
+    static let size = NSSize(width: 418, height: 566)
+
     @ObservedObject var store: TaskStore
     @ObservedObject var inbox: AnswerInbox
     @ObservedObject var resolutions: ManualResolutionStore
     @ObservedObject var thoughtStore: ThoughtStore
     @ObservedObject var route: DashboardRoute
+    @ObservedObject var look: PetLook
     let onClose: () -> Void
     let onQuit: () -> Void
     @State private var selectedCategory: SourceCategory = .gpt
@@ -702,132 +636,38 @@ private struct DashboardView: View {
     @State private var showThoughts = false
     @State private var showResolved = false
     @State private var resolutionFeedback = ""
+    @State private var burst: PixelBurst?
+
+    private var theme: PixelTheme { look.theme }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("✦  Agent Pet")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundStyle(Palette.ink)
-                    Text("任务观察面板")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Palette.muted)
-                }
-                Spacer()
-                Button { store.reload() } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .help("立即刷新")
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .help("关闭面板")
-                Button(action: onQuit) {
-                    Image(systemName: "power")
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .help("退出 Agent Pet")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Palette.muted)
-            .padding(.bottom, 12)
-
-            categoryTabs
-                .padding(.bottom, 9)
-
-            conversationTabs
-                .padding(.bottom, 12)
-
-            if store.isStale {
-                HStack(spacing: 7) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                    Text("采集器未更新")
-                        .fontWeight(.bold)
-                    Text("快照超过 15 秒，以下状态可能过期")
-                }
-                .font(.system(size: 10))
-                .foregroundStyle(StatusStyle.color("waiting"))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(9)
-                .background(StatusStyle.color("waiting").opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                .padding(.bottom, 10)
-            }
-
-            Rectangle().fill(Palette.line).frame(height: 1)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if !store.message.isEmpty {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: store.hasSnapshot ? "info.circle" : "tray")
-                            Text(store.message)
-                        }
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        PixelWindow(theme: theme) {
+            VStack(spacing: 0) {
+                titleBar
+                categoryTabs
+                VStack(spacing: 0) {
+                    conversationTabs
                         .padding(12)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+                    if store.isStale {
+                        notice("采集器未更新，快照超过 15 秒，以下状态可能过期", color: theme.attention)
+                            .padding(.horizontal, 12).padding(.bottom, 12)
                     }
-
-                    if selectedCategory == .claude && store.claudeDesktopAccessRequired {
-                        Button { store.requestClaudeDesktopAccess() } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "hand.raised")
-                                Text("允许读取 Claude 桌面聊天")
-                                Spacer()
-                                Image(systemName: "arrow.up.right")
-                            }
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Palette.mint)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                    ScrollView {
+                        list.padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 14)
                     }
-
-                    if store.hasSnapshot && store.visibleCount(in: selectedCategory) == 0 && unreadAnswers(in: selectedCategory).isEmpty {
-                        emptyLabel("\(selectedCategory.title) 目前没有可观察到的任务")
-                    }
-                    if store.uncategorizedCount > 0 {
-                        emptyLabel("另有 \(store.uncategorizedCount) 条来源未识别的记录，暂未归入这两个来源。")
-                    }
-                    if !resolutionFeedback.isEmpty {
-                        Text(resolutionFeedback)
-                            .font(.system(size: 11))
-                            .foregroundStyle(Palette.muted)
-                    }
-                    if resolutions.storageError != nil {
-                        Text("已处理记录暂时无法保存；请检查本机存储。")
-                            .font(.system(size: 11))
-                            .foregroundStyle(StatusStyle.color("failed"))
-                    }
-
-                    conversationContent
-                    resolvedSection
-                    thoughtsHistory
+                    .scrollIndicators(.never)
+                    .id("\(selectedCategory.rawValue):\(selectedFilter.rawValue)")
                 }
-                .padding(.vertical, 13)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.paper)
+                .overlay(alignment: .top) { Rectangle().fill(theme.ink).frame(height: 2) }
+                .overlay(alignment: .bottom) { Rectangle().fill(theme.ink).frame(height: 2) }
+                .zIndex(-1)
+                thoughtComposer
             }
-            .scrollIndicators(.hidden)
-            .id("\(selectedCategory.rawValue):\(selectedFilter.rawValue)")
-
-            Rectangle().fill(Palette.line).frame(height: 1)
-            thoughtComposer
         }
-        .padding(17)
-        .frame(width: 384, height: 470)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.13), lineWidth: 1))
-        .preferredColorScheme(.dark)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .overlay { if let burst { burst.id(burst.id) } }
+        .environment(\.colorScheme, theme.scanlines ? .dark : .light)
         .onAppear {
             chooseInitialCategoryIfNeeded()
             if route.version > 0 { applyRoute() }
@@ -836,63 +676,126 @@ private struct DashboardView: View {
         .onChange(of: route.version) { _ in applyRoute() }
     }
 
+    private var titleBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 10) {
+                MorphingPet(skin: look.skin, pixel: 1, edge: 1)
+                PixelText("Agent Pet", bold: true, scale: 2)
+                    .foregroundStyle(theme.titleInk)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxHeight: .infinity)
+            .background(theme.title)
+            Spacer()
+            Button { store.reload() } label: { PixelIcon.refresh.frame(width: 26, height: 26) }
+                .help("立即刷新")
+            Button(action: onClose) { PixelIcon.close.frame(width: 26, height: 26) }
+                .help("关闭面板")
+            Button(action: onQuit) { PixelIcon.power.frame(width: 26, height: 26) }
+                .help("退出 Agent Pet")
+        }
+        .buttonStyle(PixelButtonStyle())
+        .padding(.leading, 12).padding(.trailing, 14)
+        .frame(height: 46)
+        .background(PixelTitleBar())
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.ink).frame(height: 2) }
+    }
+
     @ViewBuilder
-    private var thoughtsHistory: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.18)) { showThoughts.toggle() }
-        } label: {
-            HStack(spacing: 7) {
-                Image(systemName: showThoughts ? "chevron.down" : "chevron.right")
-                Text("随手想法").font(.system(size: 12, weight: .semibold))
-                Text("\(thoughtStore.thoughts.count)").font(.system(size: 10))
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !store.message.isEmpty { notice(store.message) }
+
+            if selectedCategory == .claude && store.claudeDesktopAccessRequired {
+                Button { store.requestClaudeDesktopAccess() } label: {
+                    HStack(spacing: 8) {
+                        PixelText("允许读取 Claude 桌面聊天")
+                        Spacer()
+                        PixelIcon.open
+                    }
+                    .padding(10)
+                }
+                .buttonStyle(PixelButtonStyle())
+            }
+
+            if store.hasSnapshot && store.visibleCount(in: selectedCategory) == 0 && unreadAnswers(in: selectedCategory).isEmpty {
+                emptyLabel("\(selectedCategory.title) 目前没有可观察到的任务")
+            }
+            if store.uncategorizedCount > 0 {
+                emptyLabel("另有 \(store.uncategorizedCount) 条来源未识别的记录，暂未归入这两个来源。")
+            }
+            if !resolutionFeedback.isEmpty {
+                PixelText(resolutionFeedback).foregroundStyle(theme.muted)
+            }
+            if resolutions.storageError != nil {
+                notice("已处理记录暂时无法保存；请检查本机存储。", color: theme.attention)
+            }
+
+            conversationContent
+            resolvedSection
+            thoughtsHistory
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func disclosure(_ title: String, count: Int, isOpen: Binding<Bool>) -> some View {
+        Button { isOpen.wrappedValue.toggle() } label: {
+            HStack(spacing: 8) {
+                (isOpen.wrappedValue ? PixelIcon.down : PixelIcon.right).frame(width: 14, height: 14)
+                PixelText(title, bold: true)
+                PixelText("\(count)")
                 Spacer()
             }
-            .foregroundStyle(Palette.muted)
-            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .foregroundStyle(theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isOpen.wrappedValue ? "已展开" : "已折叠")
+    }
+
+    @ViewBuilder
+    private var thoughtsHistory: some View {
+        disclosure("随手想法", count: thoughtStore.thoughts.count, isOpen: $showThoughts)
         if showThoughts {
             if thoughtStore.thoughts.isEmpty {
                 emptyLabel("还没有保存想法")
             } else {
                 ForEach(thoughtStore.thoughts.prefix(20)) { thought in
-                    Text(thought.text)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Palette.ink)
+                    PixelText(thought.text)
+                        .foregroundStyle(theme.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 11))
+                        .pixelFrame(theme.card, line: theme.ink)
                 }
             }
         }
     }
 
     private var thoughtComposer: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("随手记下一个想法…", text: $thoughtDraft, axis: .vertical)
-                    .font(.system(size: 12))
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("", text: $thoughtDraft,
+                          prompt: Text("随手记下一个想法…").foregroundColor(theme.muted), axis: .vertical)
+                    .font(PixelFont.input)
+                    .foregroundColor(theme.ink)
+                    .tint(theme.ink)
                     .lineLimit(1...3)
                     .textFieldStyle(.plain)
-                    .padding(9)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 10))
-                Button(action: saveThought) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 24))
-                        .foregroundStyle(Palette.mint)
-                }
-                .buttonStyle(.plain)
-                .disabled(thoughtDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .help("保存想法")
+                    .padding(.horizontal, 9).padding(.vertical, 7)
+                    .frame(minHeight: 34)
+                    .pixelFrame(theme.card, line: theme.ink)
+                    .accessibilityLabel("随手记下一个想法")
+                Button(action: saveThought) { PixelIcon.up.frame(width: 34, height: 34) }
+                    .buttonStyle(PixelButtonStyle(fill: theme.active, ink: theme.activeInk))
+                    .disabled(thoughtDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .help("保存想法")
             }
             if !thoughtFeedback.isEmpty {
-                Text(thoughtFeedback)
-                    .font(.system(size: 10))
-                    .foregroundStyle(Palette.muted)
+                PixelText(thoughtFeedback).foregroundStyle(theme.ink)
             }
         }
-        .padding(.vertical, 9)
+        .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 11)
     }
 
     private func saveThought() {
@@ -948,47 +851,25 @@ private struct DashboardView: View {
                 (selectedFilter != .needsHandling || !store.scheduledTaskIDs.contains($0.id)) }
             .sorted { $0.resolvedAt > $1.resolvedAt }
         if !entries.isEmpty {
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) { showResolved.toggle() }
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: showResolved ? "chevron.down" : "chevron.right")
-                    Text("已处理").font(.system(size: 12, weight: .semibold))
-                    Text("\(entries.count)").font(.system(size: 10))
-                    Spacer()
-                }
-                .foregroundStyle(Palette.muted)
-                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(showResolved ? "已展开" : "已折叠")
+            disclosure("已处理", count: entries.count, isOpen: $showResolved)
             if showResolved {
                 ForEach(entries) { entry in
                     let currentTask = store.tasks.first { $0.id == entry.id }
-                    Toggle(isOn: Binding(
-                        get: { true },
-                        set: { if !$0 { restoreTask(id: entry.id) } }
-                    )) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(currentTask?.displayTitle ?? (entry.title.isEmpty ? "未命名对话" : entry.title))
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Palette.ink)
+                    HStack(alignment: .top, spacing: 8) {
+                        PixelCheckbox(title: "", isOn: true) { restoreTask(id: entry.id) }
+                            .help("取消勾选即可恢复")
+                        VStack(alignment: .leading, spacing: 4) {
+                            PixelText(currentTask?.displayTitle ?? (entry.title.isEmpty ? "未命名对话" : entry.title), limit: 2)
+                                .foregroundStyle(theme.ink)
                             if let currentTask, currentTask.hasDistinctTopicLabel {
-                                Text(currentTask.title)
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(Palette.muted)
-                                    .lineLimit(2)
+                                PixelText(currentTask.title, limit: 2).foregroundStyle(theme.muted)
                             }
-                            Text("取消勾选即可恢复")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Palette.muted)
                         }
+                        .padding(.top, 4)
                     }
-                    .toggleStyle(.checkbox)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 11))
+                    .pixelFrame(theme.card, line: theme.ink)
                 }
             }
         }
@@ -1023,69 +904,41 @@ private struct DashboardView: View {
 
     private func unreadRow(_ answer: UnreadAnswer) -> some View {
         let currentTask = store.tasks.first { $0.id == answer.id }
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 6) {
-                Circle().fill(Palette.amber).frame(width: 7, height: 7)
-                if destination(for: answer) != nil {
-                    Button { openUnread(answer) } label: { unreadTitle(answer, currentTask: currentTask) }
-                        .buttonStyle(.plain)
-                        .help("打开对话")
-                } else {
-                    unreadTitle(answer, currentTask: currentTask)
-                }
-                Toggle("已处理", isOn: Binding(
-                    get: { false },
-                    set: { if $0 { resolveUnread(answer) } }
-                ))
-                .toggleStyle(.checkbox)
-                .font(.system(size: 11))
-                .fixedSize()
-                .padding(.horizontal, 3)
-                .padding(.vertical, 5)
-                .contentShape(Rectangle())
-                .help("将这条新回答标记为已处理")
-            }
-            if let currentTask, currentTask.hasDistinctTopicLabel {
-                Text(currentTask.title)
-                    .font(.system(size: 10))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(2)
-            }
-            HStack(spacing: 8) {
-                SourcePill(source: answer.source)
-                Text(TimeText.shortTime(answer.completedAt))
-                    .font(.system(size: 10))
-                    .foregroundStyle(Palette.muted)
-                Spacer()
-            }
-            HStack(spacing: 11) {
-                if destination(for: answer) != nil {
-                    Button { openUnread(answer) } label: {
-                        Text("打开对话").padding(.horizontal, 4).padding(.vertical, 6)
-                            .contentShape(Rectangle())
+        let open: (() -> Void)? = destination(for: answer) == nil ? nil : { openUnread(answer) }
+        return HStack(alignment: .top, spacing: 8) {
+            PixelCheckbox(title: "", isOn: false) { resolveUnread(answer) }
+                .help("标记为已处理")
+            VStack(alignment: .leading, spacing: 8) {
+                OpenLink(action: open) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        PixelText(currentTask?.displayTitle ?? (answer.title.isEmpty ? "未命名对话" : answer.title),
+                                  bold: true, limit: 2)
+                            .foregroundStyle(theme.ink)
+                            .padding(.top, 3)
+                        if let currentTask, currentTask.hasDistinctTopicLabel {
+                            PixelText(currentTask.title, limit: 2).foregroundStyle(theme.muted)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Button { inbox.markRead(id: answer.id) } label: {
-                    Text("标为已读").padding(.horizontal, 4).padding(.vertical, 6)
-                        .contentShape(Rectangle())
+                HStack(spacing: 8) {
+                    SourceTag(source: answer.source)
+                    PixelText(TimeText.shortTime(answer.completedAt)).foregroundStyle(theme.muted)
+                }
+                HStack(spacing: 10) {
+                    if let open {
+                        Button(action: open) { PixelText("打开对话").padding(.horizontal, 8).padding(.vertical, 5) }
+                            .buttonStyle(PixelButtonStyle(fill: theme.active, ink: theme.activeInk))
+                    }
+                    Button { inbox.markRead(id: answer.id) } label: {
+                        PixelText("标为已读").padding(.horizontal, 8).padding(.vertical, 5)
+                    }
+                    .buttonStyle(PixelButtonStyle())
                 }
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Palette.mint)
         }
-        .padding(11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func unreadTitle(_ answer: UnreadAnswer, currentTask: AgentTask?) -> some View {
-        Text(currentTask?.displayTitle ?? (answer.title.isEmpty ? "未命名对话" : answer.title))
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Palette.ink)
-            .lineLimit(2)
-            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-            .contentShape(Rectangle())
+        .padding(12)
+        .pixelFrame(theme.card, line: theme.ink, shadow: theme.shadow)
     }
 
     private func destination(for answer: UnreadAnswer) -> URL? {
@@ -1102,6 +955,18 @@ private struct DashboardView: View {
         if NSWorkspace.shared.open(destination) { inbox.markRead(id: task.id) }
     }
 
+    /// Pixels fly out from the checkbox that was just ticked.
+    private func celebrate() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let event = NSApp.currentEvent, event.type == .leftMouseUp else { return }
+        let next = PixelBurst(origin: CGPoint(x: event.locationInWindow.x, y: Self.size.height - event.locationInWindow.y),
+                              colors: [theme.working, theme.waiting, theme.failed, theme.done, theme.ink], start: Date())
+        burst = next
+        DispatchQueue.main.asyncAfter(deadline: .now() + PixelBurst.duration) {
+            if burst?.id == next.id { burst = nil }
+        }
+    }
+
     private func resolveTask(_ task: AgentTask) {
         let observation = TaskResolutionObservation(id: task.id, source: task.source,
                                                     title: task.title, status: task.status,
@@ -1110,6 +975,7 @@ private struct DashboardView: View {
             try resolutions.markResolved(observation)
             inbox.markRead(id: task.id)
             showResolved = true
+            celebrate()
             resolutionFeedback = "已移到下方“已处理”，可取消勾选恢复。"
         } catch {
             resolutionFeedback = "保存已处理状态失败：\(error.localizedDescription)"
@@ -1128,6 +994,7 @@ private struct DashboardView: View {
             try resolutions.markResolved(observation)
             inbox.markRead(id: answer.id)
             showResolved = true
+            celebrate()
             resolutionFeedback = "已移到下方“已处理”，可取消勾选恢复。"
         } catch {
             resolutionFeedback = "保存已处理状态失败：\(error.localizedDescription)"
@@ -1144,72 +1011,75 @@ private struct DashboardView: View {
     }
 
     private var categoryTabs: some View {
-        HStack(spacing: 4) {
+        HStack(alignment: .bottom, spacing: 6) {
             ForEach(SourceCategory.allCases) { category in
                 let selected = selectedCategory == category
                 Button {
                     selectedCategory = category
                     categoryInitialized = true
                 } label: {
-                    HStack(spacing: 5) {
-                        Text(category.title)
-                            .font(.system(size: 11, weight: selected ? .bold : .medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Text("\(filterCount(in: category))")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.white.opacity(selected ? 0.15 : 0.07), in: Capsule())
+                    HStack(spacing: 8) {
+                        PixelText(category.title, bold: true)
+                        countChip(filterCount(in: category))
                     }
-                    .foregroundStyle(selected ? Palette.ink : Palette.muted)
+                    .foregroundStyle(theme.ink)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(selected ? Palette.mint.opacity(0.16) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(selected ? Palette.mint.opacity(0.40) : Color.clear, lineWidth: 1))
+                    .frame(height: selected ? 36 : 30)
+                    .background(alignment: .top) {
+                        ZStack {
+                            PixelBox().fill(theme.ink)
+                            PixelBox().fill(selected ? theme.paper : theme.desk).padding(2)
+                        }
+                        .padding(.bottom, -6)
+                        .clipped()
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.bottom, selected ? -2 : 0)
+                .zIndex(selected ? 1 : 0)
                 .help("查看 \(category.title) 的任务")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(4)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 12)
+        .frame(height: 46, alignment: .bottom)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("任务来源分类")
     }
 
     private var conversationTabs: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 12) {
             ForEach(ConversationFilter.allCases) { filter in
                 let selected = selectedFilter == filter
+                let fill = filter == .active ? theme.active : theme.attention
                 Button {
                     selectedFilter = filter
                 } label: {
-                    HStack(spacing: 6) {
-                        Text(filter.title)
-                            .font(.system(size: 12, weight: selected ? .bold : .medium))
-                        Text("\(filter == .active ? visibleTasks(in: selectedCategory, filter: .active).count : filterCountForNeeds(in: selectedCategory))")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.white.opacity(selected ? 0.16 : 0.07), in: Capsule())
+                    HStack(spacing: 8) {
+                        PixelText(filter.title, bold: true)
+                        countChip(filter == .active ? visibleTasks(in: selectedCategory, filter: .active).count
+                            : filterCountForNeeds(in: selectedCategory), on: selected ? fill : nil)
                     }
-                    .foregroundStyle(selected ? Palette.ink : Palette.muted)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(selected ? filter.tint.opacity(0.16) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(selected ? filter.tint.opacity(0.45) : Color.clear, lineWidth: 1))
+                    .frame(height: 34)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PixelButtonStyle(fill: selected ? fill : nil,
+                                              ink: selected ? theme.activeInk : nil, sunken: selected))
                 .help("查看\(filter.title)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(4)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("对话状态筛选")
+    }
+
+    /// A count in inverted colors; `on` is the fill of the selected button around it.
+    private func countChip(_ count: Int, on fill: Color? = nil) -> some View {
+        PixelText("\(count)")
+            .foregroundStyle(fill ?? theme.card)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(fill == nil ? theme.ink : theme.activeInk)
     }
 
     private func chooseInitialCategoryIfNeeded() {
@@ -1233,24 +1103,29 @@ private struct DashboardView: View {
     }
 
     private func sectionTitle(_ title: String, count: Int? = nil) -> some View {
-        HStack(spacing: 7) {
-            Text(title).font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.ink)
-            if let count {
-                Text("\(count)").font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Palette.muted)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color.white.opacity(0.07), in: Capsule())
-            }
+        HStack(spacing: 8) {
+            PixelText(title, bold: true)
+            if let count { PixelText("\(count)") }
         }
+        .foregroundStyle(theme.ink)
     }
 
     private func emptyLabel(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11))
-            .foregroundStyle(Palette.muted)
+        PixelText(text)
+            .foregroundStyle(theme.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.vertical, 4)
+    }
+
+    private func notice(_ text: String, color: Color? = nil) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            PixelIcon.alert.padding(.top, 2)
+            PixelText(text)
+        }
+        .foregroundStyle(color == nil ? theme.ink : theme.activeInk)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .pixelFrame(color ?? theme.card, line: theme.ink)
     }
 }
 
@@ -1296,8 +1171,10 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
     private let thoughtStore = ThoughtStore()
     private let notifier = LocalNotifier()
     private let route = DashboardRoute()
+    private let look = PetLook()
     private var petWindow: FloatingPanel!
     private var dashboardWindow: FloatingPanel!
+    private var lookMenu: LookMenu?
     private var hoverTimer: Timer?
     private var outsideSince: Date?
     private var collectorProcess: Process?
@@ -1331,14 +1208,14 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
             self?.handleSnapshot(tasks, ignoredIDs: ignoredIDs)
         }
         if store.hasSnapshot { handleSnapshot(store.tasks, ignoredIDs: store.ignoredTaskIDs) }
-        let petSize = NSSize(width: 118, height: 126)
+        let petSize = PetView.size
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
         let petFrame = NSRect(x: screen.maxX - petSize.width - 28,
                               y: screen.minY + 28,
                               width: petSize.width, height: petSize.height)
         petWindow = makePanel(frame: petFrame, shadow: false)
         petWindow.delegate = self
-        let petView = DraggablePetView(rootView: PetView(store: store, inbox: inbox, onHover: { [weak self] hovering in
+        let petView = DraggablePetView(rootView: PetView(store: store, inbox: inbox, look: look, onHover: { [weak self] hovering in
             if hovering { self?.showDashboard() } else { self?.checkHoverSoon() }
         }))
         petView.onEnter = { [weak self] in self?.showDashboard() }
@@ -1347,19 +1224,22 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
         petWindow.contentView = petView
         petWindow.orderFrontRegardless()
 
-        dashboardWindow = makePanel(frame: NSRect(x: 0, y: 0, width: 384, height: 470), shadow: true)
+        dashboardWindow = makePanel(frame: NSRect(origin: .zero, size: DashboardView.size), shadow: false)
         let dashboardView = HoverHostingView(rootView: DashboardView(
             store: store,
             inbox: inbox,
             resolutions: resolutions,
             thoughtStore: thoughtStore,
             route: route,
+            look: look,
             onClose: { [weak self] in self?.hideDashboard() },
             onQuit: { NSApp.terminate(nil) }
         ))
         dashboardView.onEnter = { [weak self] in self?.outsideSince = nil }
         dashboardView.onExit = { [weak self] in self?.checkHoverSoon() }
         dashboardWindow.contentView = dashboardView
+        lookMenu = LookMenu(look: look, panel: makePanel(frame: NSRect(origin: .zero, size: LookPicker.size), shadow: false),
+                            onQuit: { NSApp.terminate(nil) })
         startCollector()
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.checkHover() }
