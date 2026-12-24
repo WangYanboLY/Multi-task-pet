@@ -1,28 +1,31 @@
 import AppKit
-import Foundation
 import os
 import UserNotifications
 
 private let notificationLogger = Logger(subsystem: "local.agentpet.desktop", category: "notifications")
 
+/// Sends each notification through the small app that carries its source's icon,
+/// or from the main app when that is not possible.
 @MainActor
 final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
-    private struct PendingNotification {
+    private struct Message {
         let taskID: String
-        let source: String
         let title: String
-    }
+        let body: String
 
-    private enum PermissionState {
-        case notRequested
-        case requesting
-        case granted
-        case denied
+        /// "Claude Code · 在等你批准" over the conversation's title. A long reason moves into the body.
+        init(_ task: AgentTask) {
+            let source = SourceStyle.label(task.source, id: task.id), reason = task.reason ?? "有新回答"
+            let isShort = reason.count <= 16
+            taskID = task.id
+            title = "\(source) · \(isShort ? reason : reason.components(separatedBy: "：")[0])"
+            body = isShort ? task.displayTitle : task.displayTitle + "\n" + reason
+        }
     }
 
     private let center = UNUserNotificationCenter.current()
-    private var permissionState: PermissionState = .notRequested
-    private var pending: [PendingNotification] = []
+    private var isAuthorized: Bool?
+    private var pending: [Message] = []
     private var onOpen: ((String) -> Void)?
 
     /// Call during app startup, before notifications can be delivered.
@@ -31,127 +34,73 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
         center.delegate = self
     }
 
-    /// Requests permission only when there is a new event worth notifying about.
-    func notify(taskID: String, source: String, title: String) {
-        guard !taskID.isEmpty else { return }
-        let event = PendingNotification(taskID: taskID, source: source, title: title)
-        if let url = Self.helperURL(for: event), NSWorkspace.shared.open(url) {
-            return
-        }
-
-        // Older installations may not contain the source-specific helper apps.
-        // The main app still delivers those answers rather than dropping them.
+    func notify(_ task: AgentTask) {
+        let message = Message(task)
+        if let url = Self.helperURL(for: message, source: task.source), NSWorkspace.shared.open(url) { return }
         notificationLogger.notice("Source notification helper unavailable; using main app")
-        notifyFromMainApp(event)
+        deliver(message)
     }
 
-    /// Called only when a source helper accepted the URL but could not add its
-    /// notification. This deliberately bypasses helper dispatch to avoid a loop.
-    func notifyFromHelperFailure(taskID: String, source: String, title: String) {
-        let event = PendingNotification(taskID: taskID, source: source, title: title)
-        guard !event.taskID.isEmpty, event.taskID.utf8.count <= 512,
-              !event.source.isEmpty, event.source.count <= 48,
-              event.title.count <= 500,
-              Self.helperURL(for: event) != nil else { return }
-        notifyFromMainApp(event)
-    }
+    /// Called when a helper accepted a message but could not show it.
+    func notifyFromMainApp(_ task: AgentTask) { deliver(Message(task)) }
 
-    private func notifyFromMainApp(_ event: PendingNotification) {
-        switch permissionState {
-        case .granted:
-            schedule(event)
-        case .denied:
-            return
-        case .requesting:
-            pending.append(event)
-        case .notRequested:
-            pending.append(event)
-            permissionState = .requesting
-            center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, error in
-                if let error {
-                    notificationLogger.error("Notification authorization failed: \(error.localizedDescription, privacy: .public)")
-                }
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.permissionState = granted ? .granted : .denied
-                    let events = self.pending
-                    self.pending.removeAll()
-                    guard granted else {
-                        notificationLogger.notice("Local notifications are not authorized")
-                        return
-                    }
-                    events.forEach { self.schedule($0) }
-                }
-            }
-        }
-    }
-
-    private static func helperURL(for event: PendingNotification) -> URL? {
-        let normalized = event.source.lowercased()
-            .replacingOccurrences(of: "-", with: "_")
-            .replacingOccurrences(of: " ", with: "_")
-        let scheme: String
-        switch normalized {
-        case "codex", "chatgpt", "gpt":
-            scheme = "agentpet-gpt"
-        case "claude", "claude_code", "claudecode":
-            scheme = "agentpet-claude"
-        default:
-            return nil
-        }
-        guard event.taskID.utf8.count <= 512 else { return nil }
+    private static func helperURL(for message: Message, source: String) -> URL? {
+        guard let category = SourceCategory.allCases.first(where: { $0.includes(source) }) else { return nil }
         var components = URLComponents()
-        components.scheme = scheme
+        components.scheme = "agentpet-" + category.rawValue
         components.host = "notify"
         components.queryItems = [
-            URLQueryItem(name: "taskID", value: event.taskID),
-            URLQueryItem(name: "source", value: String(event.source.prefix(48))),
-            URLQueryItem(name: "title", value: String(event.title.prefix(500)))
+            URLQueryItem(name: "taskID", value: message.taskID),
+            URLQueryItem(name: "title", value: String(message.title.prefix(80))),
+            URLQueryItem(name: "body", value: String(message.body.prefix(500)))
         ]
         return components.url
     }
 
-    private func schedule(_ event: PendingNotification) {
-        let content = UNMutableNotificationContent()
-        let source = event.source.trimmingCharacters(in: .whitespacesAndNewlines)
-        content.title = "\(source.isEmpty ? "任务" : source) 有新回答"
-        content.body = event.title.isEmpty ? "任务已完成，点击查看。" : event.title
-        content.sound = .default
-        content.userInfo = ["taskID": event.taskID]
+    /// Asks for permission only when there is something to show.
+    private func deliver(_ message: Message) {
+        if let isAuthorized {
+            if isAuthorized { schedule(message) }
+            return
+        }
+        pending.append(message)
+        guard pending.count == 1 else { return }
+        center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, error in
+            if let error {
+                notificationLogger.error("Notification authorization failed: \(error.localizedDescription, privacy: .public)")
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isAuthorized = granted
+                if granted { self.pending.forEach(self.schedule) }
+                self.pending.removeAll()
+            }
+        }
+    }
 
-        let request = UNNotificationRequest(
-            identifier: "agent-pet.\(UUID().uuidString)",
-            content: content,
-            trigger: nil
-        )
-        center.add(request) { error in
+    private func schedule(_ message: Message) {
+        let content = UNMutableNotificationContent()
+        content.title = message.title
+        content.body = message.body
+        content.sound = .default
+        content.userInfo = ["taskID": message.taskID]
+        center.add(UNNotificationRequest(identifier: "agent-pet.\(UUID().uuidString)", content: content, trigger: nil)) { error in
             if let error {
                 notificationLogger.error("Could not schedule local notification: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
 
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification,
-        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
-    ) {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound])
     }
 
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
-    ) {
-        let taskID = response.notification.request.content.userInfo["taskID"] as? String
-        if let taskID {
-            Task { @MainActor [weak self] in
-                self?.onOpen?(taskID)
-                completionHandler()
-            }
-        } else {
-            completionHandler()
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let taskID = response.notification.request.content.userInfo["taskID"] as? String {
+            Task { @MainActor [weak self] in self?.onOpen?(taskID) }
         }
+        completionHandler()
     }
 }

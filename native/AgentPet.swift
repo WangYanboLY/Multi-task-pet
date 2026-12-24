@@ -71,10 +71,6 @@ private struct PetView: View {
     }
 }
 
-private extension AgentTask {
-    var notificationText: String { [displayTitle, reason].compactMap { $0 }.joined(separator: "\n") }
-}
-
 private class HoverHostingView<Content: View>: NSHostingView<Content> {
     var onEnter: (() -> Void)?
     var onExit: (() -> Void)?
@@ -232,7 +228,7 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
         }
         announced = known.union(events.keys)
         for (event, task) in events where !known.contains(event) && !inbox.isRead(task) && !resolutions.isResolved(id: task.id) {
-            notifier.notify(taskID: task.id, source: SourceStyle.label(task.source, id: task.id), title: task.notificationText)
+            notifier.notify(task)
         }
     }
 
@@ -263,15 +259,8 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
                     openFromNotification(taskID)
                 }
             case "notification-failed":
-                guard components.path.isEmpty,
-                      let items = components.queryItems, items.count == 3,
-                      Set(items.map(\.name)) == Set(["taskID", "source", "title"]),
-                      let taskID = items.first(where: { $0.name == "taskID" })?.value,
-                      let source = items.first(where: { $0.name == "source" })?.value,
-                      let title = items.first(where: { $0.name == "title" })?.value,
-                      let task = store.tasks.first(where: { $0.id == taskID }),
-                      SourceStyle.label(task.source, id: task.id) == source, task.notificationText == title else { continue }
-                notifier.notifyFromHelperFailure(taskID: taskID, source: source, title: title)
+                let taskID = components.queryItems?.first { $0.name == "taskID" }?.value
+                if let task = store.tasks.first(where: { $0.id == taskID }) { notifier.notifyFromMainApp(task) }
             default:
                 continue
             }

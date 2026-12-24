@@ -35,7 +35,7 @@ open "$HOME/Applications/Agent Pet.app"
 
 构建脚本默认放到本机 `~/Applications`，避免源码位于 iCloud 同步目录时同步附加信息影响签名校验。可用 `AGENT_PET_OUTPUT_BUNDLE` 指定其他输出位置。
 
-构建时，`GenerateIcon.swift` 会为主应用及 GPT、Claude 通知辅助应用分别生成传统的 `AgentPet.icns`。仓库附带的主应用 `native/prebuilt/Assets.car` 由完整 Xcode 环境中的 GitHub Actions 工作流编译。工作流还会把三种配色的现代图标分别保存为 `agent-pet-assets-car`、`agent-pet-gpt-assets-car`、`agent-pet-claude-assets-car` 附件。若把后两份产物放在 `native/prebuilt/GPTAssets.car` 和 `native/prebuilt/ClaudeAssets.car`，构建脚本会验证并额外打包；当前 GPT 和 Claude 提醒已用各自的 `.icns` 图标在通知中心验证显示。主应用的资源也可用 `AGENT_PET_ASSETS_CAR` 指定新产物位置。不要从其他应用复制 `Assets.car`：它必须由本仓库的 `GenerateIcon.swift`、`AppIconContents.json` 和工作流生成。构建脚本把两个辅助应用与主应用安装在同一个目录、分别登记 URL 跳转；它们没有 Dock 图标，首次通知需要各自授权。
+构建时，`GenerateIcon.swift` 会为主应用及 GPT、Claude 通知辅助应用分别生成传统的 `AgentPet.icns`。仓库附带的三份 `native/prebuilt/*Assets.car` 由完整 Xcode 环境中的 GitHub Actions 工作流编译。工作流还会把三种配色的现代图标分别保存为 `agent-pet-assets-car`、`agent-pet-gpt-assets-car`、`agent-pet-claude-assets-car` 附件。若把后两份产物放在 `native/prebuilt/GPTAssets.car` 和 `native/prebuilt/ClaudeAssets.car`，构建脚本会验证并额外打包；当前 GPT 和 Claude 提醒已用各自的 `.icns` 图标在通知中心验证显示。主应用的资源也可用 `AGENT_PET_ASSETS_CAR` 指定新产物位置。不要从其他应用复制 `Assets.car`：它必须由本仓库的 `GenerateIcon.swift`、`AppIconContents.json` 和工作流生成。构建脚本把两个辅助应用与主应用安装在同一个目录、分别登记 URL 跳转；它们没有 Dock 图标，首次通知需要各自授权。
 
 ## 数据展示
 
