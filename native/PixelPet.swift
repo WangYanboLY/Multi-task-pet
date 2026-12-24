@@ -82,16 +82,6 @@ struct PetSkin: Identifiable {
     }
 }
 
-struct PetPose: Equatable {
-    var bent = false
-    var eyesClosed = false
-    var asleep = false
-    /// Art pixels above the ground.
-    var lift = 0
-    /// Which "z" is rising while asleep.
-    var dream = 0
-}
-
 struct PixelPet: View {
     /// A change of pet spreads over this many steps, a few scattered pixels at a time.
     static let morphSteps = 9
@@ -186,56 +176,4 @@ struct MorphingPet: View {
                 }
             }
     }
-}
-
-/// The little "z z z" of a sleeping pet, one more letter per frame.
-struct PetDream: View {
-    let frame: Int
-    private static let glyph = ["#####", "...#.", "..#..", ".#...", "#####"]
-    private static let spots: [(x: CGFloat, y: CGFloat, unit: CGFloat)] = [(1, 28, 1), (6, 16, 1.5), (12, 1, 2)]
-
-    var body: some View {
-        Canvas { context, _ in
-            for spot in Self.spots.prefix(frame) {
-                var letter = Path(), outline = Path()
-                for (y, row) in Self.glyph.enumerated() {
-                    for (x, cell) in row.enumerated() where cell == "#" {
-                        let rect = CGRect(x: spot.x + 1 + CGFloat(x) * spot.unit, y: spot.y + 1 + CGFloat(y) * spot.unit,
-                                          width: spot.unit, height: spot.unit)
-                        letter.addRect(rect)
-                        outline.addRect(rect.insetBy(dx: -1, dy: -1))
-                    }
-                }
-                context.fill(outline, with: .color(PixelPet.edgeColor))
-                context.fill(letter, with: .color(PetSkin.ink))
-            }
-        }
-        .frame(width: 25, height: 36)
-    }
-}
-
-/// A numbered circle with an ink outline and a hard offset shadow.
-struct CountBadge: View {
-    let count: Int
-    let color: Color
-    let label: String
-    let diameter: CGFloat
-
-    var body: some View {
-        Text(count > 9 ? "9+" : "\(count)")
-            .font(.system(size: diameter * 0.46, weight: .semibold))
-            .foregroundStyle(PetSkin.ink)
-            .frame(width: diameter, height: diameter)
-            .background { Circle().inset(by: 0.6).fill(color) }
-            .overlay { Circle().strokeBorder(PetSkin.ink, lineWidth: 1.25) }
-            .background { disc }
-            .background { disc.offset(Self.shadowOffset) }
-            .background { lightEdge }
-            .background { lightEdge.offset(Self.shadowOffset) }
-            .help("\(label)：\(count)")
-    }
-
-    private static let shadowOffset = CGSize(width: 1, height: 1.5)
-    private var disc: some View { Circle().fill(PetSkin.ink) }
-    private var lightEdge: some View { Circle().fill(PixelPet.edgeColor).padding(-1) }
 }

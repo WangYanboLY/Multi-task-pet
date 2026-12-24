@@ -39,8 +39,8 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundleURLSchemes</key><array><string>agentpet</string></array>
     <key>CFBundleTypeRole</key><string>Viewer</string>
   </dict></array>
-  <key>CFBundleShortVersionString</key><string>0.7.0</string>
-  <key>CFBundleVersion</key><string>22</string>
+  <key>CFBundleShortVersionString</key><string>0.9.0</string>
+  <key>CFBundleVersion</key><string>24</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
@@ -56,15 +56,22 @@ MACOSX_DEPLOYMENT_TARGET=13.0 swiftc \
   "$SCRIPT_DIR/AnswerInbox.swift" \
   "$SCRIPT_DIR/ClaudeDesktopAX.swift" \
   "$SCRIPT_DIR/ClaudeDesktopTaskState.swift" \
+  "$SCRIPT_DIR/Dashboard.swift" \
+  "$SCRIPT_DIR/Lanes.swift" \
+  "$SCRIPT_DIR/LineBrush.swift" \
+  "$SCRIPT_DIR/LinePets.swift" \
   "$SCRIPT_DIR/LocalNotifier.swift" \
   "$SCRIPT_DIR/LookPicker.swift" \
   "$SCRIPT_DIR/ManualResolutionStore.swift" \
+  "$SCRIPT_DIR/PanelKit.swift" \
+  "$SCRIPT_DIR/PanelTheme.swift" \
+  "$SCRIPT_DIR/PetFigure.swift" \
   "$SCRIPT_DIR/PetLook.swift" \
   "$SCRIPT_DIR/PetMotion.swift" \
   "$SCRIPT_DIR/PetSkins.swift" \
-  "$SCRIPT_DIR/PixelKit.swift" \
   "$SCRIPT_DIR/PixelPet.swift" \
   "$SCRIPT_DIR/PixelText.swift" \
+  "$SCRIPT_DIR/TaskStore.swift" \
   "$SCRIPT_DIR/ThoughtStore.swift" \
   -o "$CONTENTS/MacOS/AgentPet"
 
@@ -117,8 +124,8 @@ build_notification_helper() {
     <key>CFBundleURLSchemes</key><array><string>$scheme</string></array>
     <key>CFBundleTypeRole</key><string>Viewer</string>
   </dict></array>
-  <key>CFBundleShortVersionString</key><string>0.7.0</string>
-  <key>CFBundleVersion</key><string>22</string>
+  <key>CFBundleShortVersionString</key><string>0.9.0</string>
+  <key>CFBundleVersion</key><string>24</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>

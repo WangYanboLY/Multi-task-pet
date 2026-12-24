@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Agent Pet Tab Observer",
-  "version": "0.1.0",
-  "description": "Observe open ChatGPT and Claude conversation tabs for the local Agent Pet.",
+  "version": "0.2.0",
+  "description": "Show open ChatGPT and Claude conversations, and the ones listed in their sidebars, in the local Agent Pet.",
   "permissions": ["tabs", "scripting"],
   "host_permissions": [
     "https://chatgpt.com/*",

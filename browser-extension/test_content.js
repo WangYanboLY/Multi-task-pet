@@ -7,7 +7,7 @@ const vm = require("node:vm");
 
 const contentScript = fs.readFileSync(path.join(__dirname, "content.js"), "utf8");
 
-function tabHarness(initialWorking) {
+function tabHarness(initialWorking, links = []) {
   let now = 1_700_000_000_000;
   let mutationCallback;
   let heartbeat;
@@ -15,6 +15,7 @@ function tabHarness(initialWorking) {
   const timers = new Map();
   const listeners = new Map();
   const sent = [];
+  const libraries = [];
   const page = { working: initialWorking };
 
   class Element {
@@ -32,11 +33,14 @@ function tabHarness(initialWorking) {
     Element,
     HTMLElement,
     Date: class extends Date { static now() { return now; } },
-    location: { href: "https://chatgpt.com/c/abcdef" },
+    location: { href: "https://chatgpt.com/c/abcdef", hostname: "chatgpt.com", origin: "https://chatgpt.com" },
     document: {
       title: "A task - ChatGPT",
       documentElement: {},
       querySelectorAll(selector) {
+        if (selector.includes("main a[href]")) {
+          return links.map(([href, text]) => ({ href, textContent: text, getAttribute: () => null }));
+        }
         return selector === 'button, [role="button"]' && page.working ? [stopButton] : [];
       }
     },
@@ -53,7 +57,10 @@ function tabHarness(initialWorking) {
       return id;
     },
     clearTimeout(id) { timers.delete(id); },
-    chrome: { runtime: { sendMessage(message) { sent.push(message.event); } } }
+    chrome: { runtime: { sendMessage(message) {
+      if (message.type === "agent-pet-library") libraries.push(message.library);
+      else sent.push(message.event);
+    } } }
   };
   vm.runInNewContext(contentScript, context, { filename: "content.js" });
 
@@ -72,6 +79,7 @@ function tabHarness(initialWorking) {
   return {
     page,
     sent,
+    libraries,
     stopButton,
     advance,
     mutate() { mutationCallback(); },
@@ -134,4 +142,24 @@ tab.advance(2_000);
 tab.advance(2_500);
 assert.equal(latest(tab).answer_revision, secondRevision);
 
-console.log("content observer completion revision tests passed");
+// Listed conversations are reported once, without duplicates, other pages or other sites.
+const links = [
+  ["https://chatgpt.com/c/abcdef", " Trip   plan "],
+  ["https://chatgpt.com/c/abcdef?x=1", "Trip plan again"],
+  ["https://chatgpt.com/g/g-123/c/ghijkl", "Inside a project"],
+  ["https://chatgpt.com/library", "Library"],
+  ["https://example.com/c/mnopqr", "Elsewhere"]
+];
+const listing = tabHarness(false, links);
+listing.heartbeat();
+assert.equal(listing.libraries.length, 1);
+assert.equal(listing.libraries[0].source, "ChatGPT");
+assert.deepEqual(JSON.parse(JSON.stringify(listing.libraries[0].items)), [
+  { id: "abcdef", title: "Trip plan", url: "https://chatgpt.com/c/abcdef" },
+  { id: "ghijkl", title: "Inside a project", url: "https://chatgpt.com/g/g-123/c/ghijkl" }
+]);
+links.push(["https://chatgpt.com/c/stuvwx", "New one"]);
+listing.heartbeat();
+assert.equal(listing.libraries.length, 2);
+
+console.log("content observer tests passed");

@@ -9,7 +9,7 @@ import threading
 import time
 import unittest
 
-from collector import Collector, claude_task_progress, claude_terminal_answer, collect_claude, collect_codex, make_handler, now_ms, scheduled_codex_task_ids, validate_web_event
+from collector import Collector, claude_task_progress, claude_terminal_answer, collect_claude, collect_codex, make_handler, now_ms, scheduled_codex_task_ids, validate_web_event, validate_web_library
 
 
 class CollectorTests(unittest.TestCase):
@@ -189,6 +189,62 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(by_id["claude-code:desktop"]["source"], "Claude")
             self.assertEqual(by_id["claude-code:desktop"]["status"], "working")
             self.assertNotIn("answer_revision", by_id["claude-code:desktop"])
+
+    def test_claude_scratch_folder_is_not_shown_as_a_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / "claude"
+            (home / "sessions").mkdir(parents=True)
+            current = now_ms()
+            scratch = "/Users/x/Library/Application Support/Claude/scratch-workspaces/a/b/scratch-2026-12-24-bf90d0"
+            for name, cwd, title in (("one", scratch, "Compare flights"), ("two", "/Users/x/thesis", "Fix chapter 2")):
+                (home / "sessions" / (name + ".json")).write_text(json.dumps({
+                    "pid": os.getpid(), "sessionId": name, "cwd": cwd, "name": title, "status": "idle",
+                    "entrypoint": "claude-desktop", "statusUpdatedAt": current, "updatedAt": current}))
+            tasks = {task["title"]: task for task in collect_claude(home, Path(directory) / "desktop", current)}
+            chat, project = tasks["Compare flights"], tasks["Fix chapter 2"]
+            self.assertEqual((chat["family_id"], chat["family"]), (chat["id"], "Compare flights"))
+            self.assertEqual(project["family"], "thesis")
+
+    def test_library_lists_every_open_conversation_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            codex, claude, desktop = root / "codex", root / "claude", root / "desktop"
+            codex.mkdir()
+            state = sqlite3.connect(codex / "state_5.sqlite")
+            state.execute("CREATE TABLE threads (id TEXT, cwd TEXT, title TEXT, name TEXT, agent_path TEXT, updated_at INTEGER, updated_at_ms INTEGER, archived INTEGER)")
+            state.execute("CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT)")
+            for identifier, agent, archived in (("old", None, 0), ("child", None, 0), ("agent", "/root/x", 0), ("gone", None, 1)):
+                state.execute("INSERT INTO threads VALUES (?,?,?,?,?,?,?,?)", (identifier, "/Users/x/thesis", "Title " + identifier, None, agent, 1, 1000, archived))
+            state.execute("INSERT INTO thread_spawn_edges VALUES ('old', 'child')")
+            state.commit()
+            state.close()
+            records = desktop / "claude-code-sessions" / "a" / "b"
+            records.mkdir(parents=True)
+            scratch = "/Users/x/Library/Application Support/Claude/scratch-workspaces/a/b/scratch-1"
+            for name, cwd, archived in (("kept", scratch, False), ("hidden", "/Users/x/work", True)):
+                (records / ("local_" + name + ".json")).write_text(json.dumps({
+                    "sessionId": "local_" + name, "cliSessionId": name, "title": "Chat " + name,
+                    "cwd": cwd, "lastActivityAt": 2000, "isArchived": archived}))
+            projects = claude / "projects" / "work"
+            projects.mkdir(parents=True)
+            for name in ("kept", "hidden"):
+                (projects / (name + ".jsonl")).write_text("{}\n")
+            (projects / "terminal.jsonl").write_text(json.dumps({"type": "custom-title", "customTitle": "From the terminal"}) + "\n")
+            collector = Collector(home=root / "out", codex_home=codex, claude_home=claude, desktop_home=desktop)
+            collector.receive_library({"source": "ChatGPT", "items": [{"id": "abcdef", "title": "Trip", "url": "https://chatgpt.com/c/abcdef"}]})
+            found = {item["title"]: item for item in collector.write_library()}
+            self.assertEqual(set(found), {"Title old", "Chat kept", "From the terminal", "Trip"})
+            self.assertIsNone(found["Chat kept"]["project"])
+            self.assertEqual(found["Title old"]["project"], "thesis")
+            self.assertEqual(found["Chat kept"]["url"], "claude://code/continue?session=local_kept")
+            saved = json.loads((root / "out" / "conversations.json").read_text())["conversations"]
+            self.assertEqual(len(saved), 4)
+
+    def test_web_library_rejects_links_to_other_sites(self):
+        items = [{"id": "abcdef", "title": "Trip", "url": "https://chatgpt.com/c/abcdef"},
+                 {"id": "ghijkl", "title": "Phish", "url": "https://example.com/c/ghijkl"}, "junk"]
+        kept = validate_web_library({"source": "ChatGPT", "items": items}, now_ms())
+        self.assertEqual([item["title"] for item in kept], ["Trip"])
 
     def test_claude_desktop_code_links_only_matched_unarchived_local_sessions(self):
         with tempfile.TemporaryDirectory() as directory:

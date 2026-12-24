@@ -6,6 +6,9 @@ import AppKit
 final class PetMotion: ObservableObject {
     @Published private(set) var pose = PetPose()
 
+    /// Line pets are redrawn with a slightly different hand every few ticks.
+    var isHandDrawn = false
+
     var isWorking = false {
         didSet { if isWorking { wake() } }
     }
@@ -58,6 +61,7 @@ final class PetMotion: ObservableObject {
                 if tick > nextBlink { nextBlink = tick + Int.random(in: 25...60) }
             }
         }
+        if isHandDrawn { next.take = (tick / 4) % 3 }
         if next != pose { pose = next }
     }
 }

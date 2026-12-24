@@ -1,6 +1,6 @@
 "use strict";
 
-const COLLECTOR_URL = "http://127.0.0.1:56987/event";
+const COLLECTOR_URL = "http://127.0.0.1:56987";
 const TAB_PATTERNS = ["https://chatgpt.com/*", "https://claude.ai/*"];
 const STATUSES = new Set(["working", "waiting", "idle", "unknown"]);
 
@@ -59,23 +59,39 @@ function validObservation(raw, sender) {
   };
 }
 
-chrome.runtime.onMessage.addListener((message, sender) => {
-  if (message?.type !== "agent-pet-observation") return;
-  const event = validObservation(message.event, sender);
-  if (!event) return;
+function validLibrary(raw, sender) {
+  if (!raw || !Array.isArray(raw.items) || !sender.tab?.url) return null;
+  const origin = new URL(sender.tab.url).origin;
+  if (sourceForHost(new URL(origin).hostname) !== raw.source) return null;
+  const items = raw.items.slice(0, 500).filter((item) =>
+    typeof item?.title === "string" &&
+    typeof item.id === "string" && /^[A-Za-z0-9_-]{6,200}$/.test(item.id) &&
+    typeof item.url === "string" && item.url.startsWith(`${origin}/`));
+  return items.length ? { source: raw.source, items } : null;
+}
 
-  // The service worker has localhost host permission. Page scripts never make
-  // collector requests, and the request carries no browser credentials.
-  fetch(COLLECTOR_URL, {
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type === "agent-pet-observation") {
+    deliver("/event", validObservation(message.event, sender));
+  } else if (message?.type === "agent-pet-library") {
+    deliver("/library", validLibrary(message.library, sender));
+  }
+});
+
+// The service worker has localhost host permission. Page scripts never make
+// collector requests, and the request carries no browser credentials.
+function deliver(path, body) {
+  if (!body) return;
+  fetch(COLLECTOR_URL + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(event),
+    body: JSON.stringify(body),
     cache: "no-store",
     credentials: "omit"
   }).catch(() => {
     // The collector may be closed while the browser is running.
   });
-});
+}
 
 async function injectIntoOpenTabs() {
   const tabs = await chrome.tabs.query({ url: TAB_PATTERNS });

@@ -25,6 +25,7 @@ from topic_labels import TopicLabels
 
 PORT = 56987
 POLL_SECONDS = 3
+LIBRARY_POLLS = 10
 WEB_LIVE_SECONDS = 35
 WEB_DROP_SECONDS = 180
 CODEX_WORKING_SECONDS = 6 * 60 * 60
@@ -34,6 +35,7 @@ STATUSES = {"working", "waiting", "done", "failed", "idle", "unknown"}
 WEB_HOSTS = {"chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "claude.ai": "Claude"}
 TASK_PROGRESS_CACHE = {}
 CLAUDE_TERMINAL_CACHE = {}
+TRANSCRIPT_TITLES = {}
 CLAUDE_TERMINAL_SETTLE_MS = 1500
 
 
@@ -67,6 +69,11 @@ def project_family(cwd, fallback):
         name = os.path.basename(path.rstrip(os.sep)) or path
         return "project:" + path, name
     return "source:" + fallback.lower().replace(" ", "-"), fallback
+
+
+def is_scratch(cwd):
+    """Claude gives chats started without a folder a throwaway directory."""
+    return isinstance(cwd, str) and "scratch-workspaces" in Path(cwd).parts
 
 
 def clean_title(value, fallback):
@@ -417,6 +424,8 @@ def collect_claude(claude_home, desktop_home, timestamp, prior_revisions=None):
         desktop_session = desktop_sessions.get(session_id, {})
         title = clean_title(desktop_session.get("title") or data.get("name"), fallback)
         task_id = "claude-code:" + session_id
+        if is_scratch(data.get("cwd")):
+            family_id, family = task_id, title
         tasks.append({
             "id": task_id,
             "source": source,
@@ -456,6 +465,99 @@ def collect_claude(claude_home, desktop_home, timestamp, prior_revisions=None):
                 tasks[-1]["completed"], tasks[-1]["total"] = progress
                 tasks[-1]["detail"] += " · Task 清单进度"
     return tasks
+
+
+def codex_library(codex_home):
+    """Every top-level Codex conversation that has not been archived."""
+    rows = read_sqlite(
+        codex_home / "state_5.sqlite",
+        """SELECT id, cwd, title, name, updated_at, updated_at_ms
+             FROM threads
+            WHERE archived = 0 AND COALESCE(agent_path, '') = ''
+              AND NOT EXISTS (
+                  SELECT 1 FROM thread_spawn_edges AS spawn
+                   WHERE spawn.child_thread_id = threads.id
+              )""",
+    )
+    return [{
+        "id": "codex:" + row["id"],
+        "source": "Codex",
+        "title": clean_title(row["name"] or row["title"], "Codex 任务"),
+        "project": project_family(row["cwd"], "")[1] or None,
+        "updated_at": iso_from_ms(int(row["updated_at_ms"] or (row["updated_at"] or 0) * 1000)),
+    } for row in rows]
+
+
+def transcript_title(path):
+    """The name a session was given; no message text is read."""
+    title = None
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if '-title"' not in line[:200]:
+                    continue
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                title = event.get("customTitle") or event.get("aiTitle") or title
+    except OSError:
+        return None
+    return title
+
+
+def claude_library(claude_home, desktop_home):
+    """Claude Code sessions from the desktop app, then command line ones it does not know."""
+    result, known = [], set()
+    for path in (desktop_home / "claude-code-sessions").glob("*/*/local_*.json"):
+        data = safe_json(path)
+        if not isinstance(data, dict) or not isinstance(data.get("cliSessionId"), str):
+            continue
+        known.add(data["cliSessionId"])
+        updated = data.get("lastActivityAt")
+        if data.get("isArchived") or not isinstance(updated, (int, float)):
+            continue
+        cwd = data.get("cwd")
+        item = {
+            "id": "claude-code:" + data["cliSessionId"],
+            "source": "Claude",
+            "title": clean_title(data.get("title"), "Claude Code 对话"),
+            "project": None if is_scratch(cwd) else project_family(cwd, "")[1] or None,
+            "updated_at": iso_from_ms(updated),
+        }
+        if isinstance(data.get("sessionId"), str) and data["sessionId"].startswith("local_"):
+            item["url"] = "claude://code/continue?session=" + data["sessionId"]
+        result.append(item)
+    for path in (claude_home / "projects").glob("*/*.jsonl"):
+        if path.stem in known:
+            continue
+        try:
+            stamp = path.stat().st_mtime_ns
+        except OSError:
+            continue
+        cached = TRANSCRIPT_TITLES.get(path)
+        if cached is None or cached[0] != stamp:
+            cached = TRANSCRIPT_TITLES[path] = (stamp, transcript_title(path))
+        result.append({
+            "id": "claude-code:" + path.stem,
+            "source": "Claude Code",
+            "title": clean_title(cached[1], "Claude Code · " + path.stem[:8]),
+            "project": None,
+            "updated_at": iso_from_ms(stamp // 1_000_000),
+        })
+    return result
+
+
+def validate_web_library(value, timestamp):
+    """Titles and links from the sidebar of an open ChatGPT or Claude page."""
+    if not isinstance(value, dict) or not isinstance(value.get("items"), list):
+        return []
+    result = []
+    for item in value["items"][:500]:
+        event = validate_web_event({**item, "source": value.get("source")}, timestamp) if isinstance(item, dict) else None
+        if event:
+            result.append({key: event[key] for key in ("id", "source", "title", "url")})
+    return result
 
 
 def validate_web_event(value, timestamp):
@@ -522,6 +624,9 @@ class Collector:
         self.topic_labels = TopicLabels(self.home)
         self.browser = {}
         self.lock = threading.Lock()
+        saved = safe_json(self.home / "web-conversations.json")
+        self.web_library = saved if isinstance(saved, dict) else {}
+        self.library_written = None
 
     def receive(self, value):
         event = validate_web_event(value, now_ms())
@@ -530,6 +635,29 @@ class Collector:
         with self.lock:
             self.browser[event["id"]] = event
         return True
+
+    def receive_library(self, value):
+        items = validate_web_library(value, now_ms())
+        if not items:
+            return False
+        with self.lock:
+            before = dict(self.web_library)
+            self.web_library.update({item["id"]: item for item in items})
+            if self.web_library != before:
+                atomic_json(self.home / "web-conversations.json", self.web_library)
+        return True
+
+    def write_library(self):
+        """Every conversation this Mac knows about, for the panel's search."""
+        with self.lock:
+            web = list(self.web_library.values())
+        conversations = codex_library(self.codex_home) + claude_library(self.claude_home, self.desktop_home)
+        conversations.sort(key=lambda item: item["updated_at"], reverse=True)
+        conversations += web
+        if conversations != self.library_written:
+            atomic_json(self.home / "conversations.json", {"conversations": conversations})
+            self.library_written = conversations
+        return conversations
 
     def snapshot(self):
         timestamp = now_ms()
@@ -593,18 +721,19 @@ def make_handler(collector):
             self.send_headers(204 if self.permitted_origin() else 403)
 
         def do_POST(self):
-            if self.path != "/event" or not self.permitted_origin():
+            receivers = {"/event": collector.receive, "/library": collector.receive_library}
+            if self.path not in receivers or not self.permitted_origin():
                 self.send_headers(403)
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 65536:
+                if not 0 < length <= (65536 if self.path == "/event" else 1_000_000):
                     raise ValueError("length")
                 payload = json.loads(self.rfile.read(length))
             except (ValueError, UnicodeError):
                 self.send_headers(400)
                 return
-            self.send_headers(204 if collector.receive(payload) else 400)
+            self.send_headers(204 if receivers[self.path](payload) else 400)
 
     return Handler
 
@@ -617,16 +746,21 @@ def main():
     collector = Collector()
     if args.once:
         collector.snapshot()
+        collector.write_library()
         return
     server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(collector))
     server.daemon_threads = True
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
+    polls = 0
     try:
         while True:
             if args.parent_pid and os.getppid() != args.parent_pid:
                 break
             collector.snapshot()
+            if polls % LIBRARY_POLLS == 0:
+                collector.write_library()
+            polls += 1
             time.sleep(POLL_SECONDS)
     except KeyboardInterrupt:
         pass

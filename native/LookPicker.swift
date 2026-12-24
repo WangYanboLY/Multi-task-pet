@@ -1,158 +1,161 @@
 import AppKit
 import SwiftUI
 
-/// The window under the menu bar icon: every pet at a glance, then the panel themes.
+/// Themes along the top, the chosen theme's pets below.
 struct LookPicker: View {
+    static let size = NSSize(width: 372, height: 412)
+
     @ObservedObject var look: PetLook
     let onQuit: () -> Void
 
-    private static let columns = 6
-    private static let cell = CGSize(width: 62, height: 50)
-    static let size: NSSize = {
-        let rows = (PetSkin.all.count + columns - 1) / columns
-        let width = CGFloat(columns) * cell.width + CGFloat(columns - 1) * 6 + 2 * 14 + 8
-        let height = 46 + 14 + CGFloat(rows) * cell.height + CGFloat(rows - 1) * 6 + 14 + 76 + 8
-        return NSSize(width: width + PixelWindow<EmptyView>.shadow, height: height + PixelWindow<EmptyView>.shadow)
-    }()
-
-    private var theme: PixelTheme { look.theme }
+    private var theme: PanelTheme { look.theme }
 
     var body: some View {
-        PixelWindow(theme: theme) {
+        PanelWindow(theme: theme) {
             VStack(spacing: 0) {
                 titleBar
-                skins.padding(14)
-                Spacer(minLength: 0)
                 themes
+                pets
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(width: Self.size.width, height: Self.size.height)
     }
 
     private var titleBar: some View {
         HStack {
-            PixelText(look.skin.name, bold: true, scale: 2)
-                .foregroundStyle(theme.titleInk)
+            PanelText(look.pet.name, bold: true, scale: 2, limit: 1)
+                .foregroundStyle(theme.colors.ink)
                 .padding(.horizontal, 10)
                 .frame(maxHeight: .infinity)
-                .background(theme.title)
+                .background(theme.colors.desk)
             Spacer()
-            Button(action: onQuit) { PixelIcon.power.frame(width: 26, height: 26) }
-                .buttonStyle(PixelButtonStyle())
+            Button(action: onQuit) { PanelIcon(.power).frame(width: 26, height: 26) }
+                .buttonStyle(PanelButtonStyle())
                 .help("退出 Agent Pet")
         }
         .padding(.leading, 12).padding(.trailing, 14)
         .frame(height: 46)
-        .background(PixelTitleBar())
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.ink).frame(height: 2) }
-    }
-
-    private var skins: some View {
-        let grid = Array(repeating: GridItem(.fixed(Self.cell.width), spacing: 6), count: Self.columns)
-        return LazyVGrid(columns: grid, spacing: 6) {
-            ForEach(PetSkin.all) { skin in
-                let selected = skin.id == look.skin.id
-                Button { look.skin = skin } label: {
-                    PixelPet(skin: skin, pixel: 1.5)
-                        .frame(width: Self.cell.width, height: Self.cell.height)
-                }
-                .buttonStyle(PixelButtonStyle(fill: selected ? theme.active : theme.card, sunken: selected))
-                .help(skin.name)
-                .accessibilityLabel(skin.name)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
+        .background(PanelTitleBar())
+        .overlay(alignment: .bottom) { PanelRule() }
     }
 
     private var themes: some View {
-        HStack(spacing: 0) {
-            ForEach(PixelTheme.all) { option in
-                if option != PixelTheme.all.first { Spacer(minLength: 4) }
-                let selected = option == theme
-                Button { look.theme = option } label: {
-                    HStack(spacing: 8) {
-                        Swatch(theme: option)
-                        PixelText(option.name, bold: true, limit: 1)
-                    }
-                    .fixedSize()
-                    .padding(.horizontal, 8)
-                    .frame(height: 44)
+        HStack(alignment: .bottom, spacing: 6) {
+            ForEach(look.themes) { option in
+                let selected = option.id == theme.id
+                Button { look.choose(option) } label: {
+                    PanelText(option.name, bold: true, limit: 1)
+                        .foregroundStyle(theme.colors.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: selected ? 36 : 30)
+                        .background(alignment: .top) { TabBackground(selected: selected) }
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(PixelButtonStyle(fill: selected ? theme.active : theme.card,
-                                              ink: selected ? theme.activeInk : nil, sunken: selected))
+                .buttonStyle(.plain)
+                .padding(.bottom, selected ? -2 : 0)
+                .zIndex(selected ? 1 : 0)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 15)
-        .frame(height: 76)
-        .background(theme.paper)
-        .overlay(alignment: .top) { Rectangle().fill(theme.ink).frame(height: 2) }
+        .padding(.horizontal, 14)
+        .frame(height: 46, alignment: .bottom)
+        .zIndex(1)
     }
-}
 
-/// A tiny window drawn in the theme's own colors.
-private struct Swatch: View {
-    let theme: PixelTheme
-
-    var body: some View {
-        VStack(spacing: 0) {
-            theme.title.frame(height: 6)
-            theme.ink.frame(height: 2)
-            HStack(spacing: 2) {
-                theme.working
-                theme.waiting
-                theme.failed
+    private var pets: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+        return LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(theme.pets) { pet in
+                let selected = pet.id == look.pet.id
+                Button { look.choose(pet) } label: {
+                    PetFigure(pet: pet, scale: 0.857)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 84)
+                }
+                .buttonStyle(PanelButtonStyle(fill: selected ? theme.colors.running : theme.colors.card, sunken: selected))
+                .help(pet.name)
+                .accessibilityLabel(pet.name)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            .frame(height: 4)
-            .padding(2)
-            .background(theme.paper)
         }
-        .frame(width: 20)
-        .padding(2)
-        .background(PixelBox().fill(theme.ink))
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(theme.colors.paper)
+        .overlay(alignment: .top) { PanelRule() }
     }
 }
 
-/// Owns the menu bar icon and shows the picker below it.
+/// Owns the menu bar icon and shows the picker below it or beside the pet.
 @MainActor
 final class LookMenu: NSObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let look: PetLook
     private let panel: NSPanel
-    private var clickMonitor: Any?
+    private var clickMonitors: [Any] = []
+
+    var isOpen: Bool { panel.isVisible }
 
     init(look: PetLook, panel: NSPanel, onQuit: @escaping () -> Void) {
+        self.look = look
         self.panel = panel
         super.init()
         panel.contentView = NSHostingView(rootView: LookPicker(look: look, onQuit: onQuit))
         item.button?.image = Self.icon
         item.button?.toolTip = "Agent Pet"
-        item.button?.setAccessibilityLabel("Agent Pet 皮肤和界面风格")
+        item.button?.setAccessibilityLabel("Agent Pet 皮肤和主题")
         item.button?.target = self
-        item.button?.action = #selector(toggle)
+        item.button?.action = #selector(toggleBelowIcon)
     }
 
-    @objc private func toggle() {
-        if panel.isVisible { close() } else { open() }
-    }
-
-    private func open() {
+    @objc private func toggleBelowIcon() {
+        if isOpen { close(); return }
         guard let button = item.button, let window = button.window else { return }
-        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let visible = window.screen?.visibleFrame ?? anchor
+        let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
         let size = LookPicker.size
-        let x = min(max(anchor.midX - size.width / 2, visible.minX + 8), visible.maxX - size.width - 8)
-        panel.setFrame(NSRect(x: x.rounded(), y: (anchor.minY - size.height - 4).rounded(),
+        open(at: NSPoint(x: icon.midX - size.width / 2, y: icon.minY - size.height - 4), on: window.screen)
+    }
+
+    /// Opens on whichever side of the pet has room, standing on the same ground.
+    func toggle(beside pet: NSRect) {
+        if isOpen { close(); return }
+        let screen = NSScreen.screens.first { $0.frame.contains(NSPoint(x: pet.midX, y: pet.midY)) }
+        let width = LookPicker.size.width
+        let fitsRight = pet.maxX + 8 + width <= (screen ?? NSScreen.main)?.visibleFrame.maxX ?? .infinity
+        open(at: NSPoint(x: fitsRight ? pet.maxX + 8 : pet.minX - width - 8, y: pet.minY), on: screen)
+    }
+
+    private func open(at origin: NSPoint, on screen: NSScreen?) {
+        look.reloadThemes()
+        let size = LookPicker.size
+        let visible = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(origin: origin, size: size)
+        panel.setFrame(NSRect(x: min(max(origin.x, visible.minX + 8), visible.maxX - size.width - 8).rounded(),
+                              y: min(max(origin.y, visible.minY + 8), visible.maxY - size.height).rounded(),
                               width: size.width, height: size.height), display: true)
         panel.orderFrontRegardless()
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            Task { @MainActor in self?.close() }
-        }
+        clickMonitors = [
+            NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                Task { @MainActor in self?.close() }
+            },
+            NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+                guard let self else { return event }
+                if event.type == .keyDown {
+                    guard event.keyCode == 53 else { return event }
+                    self.close()
+                    return nil
+                }
+                // A control-click on the pet opens or closes the picker by itself.
+                if !event.modifierFlags.contains(.control), event.window !== self.panel,
+                   event.window !== self.item.button?.window { self.close() }
+                return event
+            }
+        ].compactMap { $0 }
     }
 
-    private func close() {
+    func close() {
         panel.orderOut(nil)
-        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
-        clickMonitor = nil
+        clickMonitors.forEach(NSEvent.removeMonitor)
+        clickMonitors = []
     }
 
     /// A cat face that follows the menu bar's light or dark color.

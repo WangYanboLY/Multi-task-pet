@@ -29,6 +29,7 @@ if (!globalThis.__agentPetTabObserverV1) {
   let lastSentAt = 0;
   let lastScanAt = 0;
   let scanTimer = null;
+  let lastLibrary = "";
 
   function conversation() {
     const url = new URL(location.href);
@@ -227,6 +228,42 @@ if (!globalThis.__agentPetTabObserverV1) {
     }
   }
 
+  // Titles and links of the conversations the page itself lists, so the pet can
+  // offer them in its search. Message text is never read.
+  function listedConversations() {
+    const isChatGPT = location.hostname === "chatgpt.com";
+    const pattern = isChatGPT
+      ? /(?:^|\/)c\/([A-Za-z0-9_-]{6,200})\/?$/
+      : /^\/chat\/([A-Za-z0-9_-]{6,200})\/?$/;
+    const found = new Map();
+    for (const link of document.querySelectorAll("nav a[href], aside a[href], main a[href]")) {
+      let url;
+      try {
+        url = new URL(link.href, location.href);
+      } catch {
+        continue;
+      }
+      const match = url.origin === location.origin && url.pathname.match(pattern);
+      if (!match || found.has(match[1])) continue;
+      const title = (link.getAttribute("title") || link.textContent || "").replace(/\s+/g, " ").trim();
+      if (title) found.set(match[1], { id: match[1], title: title.slice(0, 160), url: `${url.origin}${url.pathname}` });
+    }
+    return { source: isChatGPT ? "ChatGPT" : "Claude", items: [...found.values()].slice(0, 500) };
+  }
+
+  function sendLibrary() {
+    const library = listedConversations();
+    const signature = JSON.stringify(library.items.map((item) => [item.id, item.title]));
+    if (!library.items.length || signature === lastLibrary) return;
+    lastLibrary = signature;
+    try {
+      const delivery = chrome.runtime.sendMessage({ type: "agent-pet-library", library });
+      if (delivery && typeof delivery.catch === "function") delivery.catch(() => {});
+    } catch {
+      // A browser may invalidate the extension context during an update.
+    }
+  }
+
   function scheduleObserve() {
     if (scanTimer !== null) return;
     const wait = Math.max(350, MIN_SCAN_GAP_MS - (Date.now() - lastScanAt));
@@ -250,6 +287,10 @@ if (!globalThis.__agentPetTabObserverV1) {
   addEventListener("popstate", scheduleObserve);
   addEventListener("hashchange", scheduleObserve);
   addEventListener("pageshow", () => observe(true));
-  setInterval(() => observe(true), HEARTBEAT_MS);
+  setInterval(() => {
+    observe(true);
+    sendLibrary();
+  }, HEARTBEAT_MS);
   observe(true);
+  sendLibrary();
 }
