@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -23,45 +24,23 @@ static class Lanes
         Lane.Answers => "新回答都看过了",
         _ => "没有等你处理的对话"
     };
-}
 
-sealed record LaneItem(string Id, string Source, string Title, string? Original, string? Project, string Status,
-                       string Time, string? Progress, string? Destination)
-{
-    public static LaneItem From(AgentTask task) => new(
-        task.Id, task.Source, task.DisplayTitle, task.HasTopicLabel ? task.Title : null, task.Project, task.Status,
-        task.UpdatedAt, task.Progress, Links.ForTask(task.Id, task.Source, task.Url));
-
-    public static LaneItem From(UnreadAnswer answer, AgentTask? task) => new(
-        answer.Id, answer.Source, task?.DisplayTitle ?? (answer.Title.Length > 0 ? answer.Title : "未命名对话"),
-        task?.HasTopicLabel == true ? task.Title : null, task?.Project, "answered",
-        answer.CompletedAt, null, Links.ForTask(answer.Id, answer.Source, answer.Url));
+    /// <summary>The collector's name for the lane.</summary>
+    public static string Key(Lane lane) => lane.ToString().ToLowerInvariant();
 }
 
 /// <summary>What each lane holds right now. The pet and the panel both read this.</summary>
 sealed class Overview
 {
-    readonly Dictionary<Lane, List<LaneItem>> lanes;
+    readonly Dictionary<Lane, List<AgentTask>> lanes;
 
-    public Overview(TaskStore store, Inbox inbox, Handled handled)
-    {
-        var tasks = store.Tasks.Where(task => Sources.IsKnown(task.Source) && !handled.Contains(task.Id)).ToList();
-        var byId = store.Tasks.GroupBy(task => task.Id).ToDictionary(group => group.Key, group => group.First());
-        List<LaneItem> Sorted(IEnumerable<LaneItem> items) => items.OrderByDescending(item => item.Time, System.StringComparer.Ordinal).ToList();
-        lanes = new()
-        {
-            [Lane.Running] = Sorted(tasks.Where(task => task.Status == "working").Select(LaneItem.From)),
-            [Lane.Answers] = Sorted(inbox.Unread
-                .Where(answer => Sources.IsKnown(answer.Source) && !handled.Contains(answer.Id) && !store.Scheduled.Contains(answer.Id))
-                .Select(answer => LaneItem.From(answer, byId.TryGetValue(answer.Id, out var task) ? task : null))),
-            [Lane.Attention] = Sorted(tasks
-                .Where(task => task.Status is "waiting" or "failed" && !store.Scheduled.Contains(task.Id)).Select(LaneItem.From))
-        };
-    }
+    public Overview(IReadOnlyList<AgentTask> tasks, Handled handled) => lanes = Lanes.All.ToDictionary(lane => lane, lane => tasks
+        .Where(task => task.Lane == Lanes.Key(lane) && Sources.IsKnown(task.Source) && !handled.Contains(task.Id))
+        .OrderByDescending(task => task.UpdatedAt, StringComparer.Ordinal).ToList());
 
-    public List<LaneItem> Items(Lane lane, Category category) => lanes[lane].Where(item => Sources.Includes(category, item.Source)).ToList();
+    public List<AgentTask> Items(Lane lane, Category category) => lanes[lane].Where(task => Sources.Includes(category, task.Source)).ToList();
 
     public int Count(Lane lane) => lanes[lane].Count;
 
-    public int Count(Lane lane, Category category) => lanes[lane].Count(item => Sources.Includes(category, item.Source));
+    public int Count(Lane lane, Category category) => lanes[lane].Count(task => Sources.Includes(category, task.Source));
 }

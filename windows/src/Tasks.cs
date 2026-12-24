@@ -22,6 +22,9 @@ sealed class AgentTask
     [DataMember(Name = "total")] public int? Total;
     [DataMember(Name = "url")] public string? Url;
     [DataMember(Name = "answer_revision")] public string? AnswerRevision;
+    /// <summary>Which circle counts it, as judged by the collector. Null when it needs nothing.</summary>
+    [DataMember(Name = "lane")] public string? Lane;
+    [DataMember(Name = "reason")] public string? Reason;
 
     /// <summary>Null for chats that were started without a folder.</summary>
     public string? Project => FamilyId == Id || FamilyId.StartsWith("web:") || Family.Length == 0 ? null : Family;
@@ -45,8 +48,6 @@ sealed class TaskSnapshot
 {
     [DataMember(Name = "generated_at", IsRequired = true)] public string GeneratedAt = "";
     [DataMember(Name = "tasks", IsRequired = true)] public List<AgentTask> Tasks = [];
-    [DataMember(Name = "ignored_task_ids")] public List<string>? IgnoredTaskIds;
-    [DataMember(Name = "scheduled_task_ids")] public List<string>? ScheduledTaskIds;
 }
 
 /// <summary>What the collector last wrote about running and recent conversations.</summary>
@@ -57,8 +58,6 @@ sealed class TaskStore
     public TaskStore(string? path = null) => this.path = path ?? Storage.PathOf("tasks.json");
 
     public IReadOnlyList<AgentTask> Tasks { get; private set; } = [];
-    public HashSet<string> Ignored { get; private set; } = [];
-    public HashSet<string> Scheduled { get; private set; } = [];
     public string Message { get; private set; } = "正在读取任务…";
     public bool HasSnapshot { get; private set; }
     DateTimeOffset? generatedAt;
@@ -72,9 +71,7 @@ sealed class TaskStore
             var snapshot = Storage.Read<TaskSnapshot>(path);
             HasSnapshot = snapshot != null;
             generatedAt = Times.Parse(snapshot?.GeneratedAt);
-            Ignored = [.. snapshot?.IgnoredTaskIds ?? []];
-            Scheduled = [.. snapshot?.ScheduledTaskIds ?? []];
-            Tasks = snapshot?.Tasks.Where(task => !Ignored.Contains(task.Id)).ToList() ?? [];
+            Tasks = snapshot?.Tasks ?? [];
             Message = Tasks.Count > 0 ? "" : HasSnapshot ? "目前没有观察到任务。" : "等待任务数据。";
         }
         catch (Exception error) when (error is IOException or SerializationException or UnauthorizedAccessException)
@@ -113,15 +110,17 @@ sealed class Library
 
     public Library(string? path = null) => this.path = path ?? Storage.PathOf("conversations.json");
 
-    /// <summary>True when the list changed.</summary>
-    public bool Reload()
+    /// <summary>Goes up whenever the list changes.</summary>
+    public int Version { get; private set; }
+
+    public void Reload()
     {
         var modified = File.GetLastWriteTimeUtc(path);
-        if (modified == loaded || !File.Exists(path)) return false;
+        if (modified == loaded || !File.Exists(path)) return;
         try { conversations = Storage.Read<Saved>(path)?.Conversations ?? []; }
-        catch (Exception error) when (error is IOException or SerializationException or UnauthorizedAccessException) { return false; }
+        catch (Exception error) when (error is IOException or SerializationException or UnauthorizedAccessException) { return; }
         loaded = modified;
-        return true;
+        Version++;
     }
 
     public List<Conversation> Find(Category category, string query)
