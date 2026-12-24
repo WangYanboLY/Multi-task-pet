@@ -11,18 +11,22 @@ static class Paint
 {
     static readonly Dictionary<Color, SolidColorBrush> Brushes = [];
 
+    public static Color Hex(int color) => Color.FromRgb((byte)(color >> 16), (byte)(color >> 8), (byte)color);
+
     public static SolidColorBrush Brush(Color color, double opacity = 1)
     {
-        color.A = (byte)Math.Round(255 * opacity);
+        color.A = (byte)Math.Round(color.A * opacity);
         if (Brushes.TryGetValue(color, out var brush)) return brush;
         brush = new SolidColorBrush(color);
         brush.Freeze();
         return Brushes[color] = brush;
     }
 
-    public static Pen Pen(Color color, double width, double opacity = 1)
+    public static Pen Pen(Color color, double width, double opacity = 1) => Pen(Brush(color, opacity), width);
+
+    public static Pen Pen(Brush brush, double width)
     {
-        var pen = new Pen(Brush(color, opacity), width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        var pen = new Pen(brush, width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
         pen.Freeze();
         return pen;
     }
@@ -34,152 +38,319 @@ static class Paint
 
     public static Rect Inset(Rect rect, double by) =>
         new(rect.X + by, rect.Y + by, Math.Max(0, rect.Width - 2 * by), Math.Max(0, rect.Height - 2 * by));
+
+    public static Geometry Path(Action<StreamGeometryContext> draw)
+    {
+        var path = new StreamGeometry();
+        using (var pen = path.Open()) draw(pen);
+        path.Freeze();
+        return path;
+    }
 }
 
-/// <summary>The outlines that give each theme its character.</summary>
+enum Role { Window, Card, Control, Blob }
+
+/// <summary>
+/// The outline of a box, drawn the way each theme draws: an unsteady hand, a page torn from a
+/// notebook, a cloud collar or cut corners. The same shapes as native/PanelBox.swift.
+/// </summary>
 static class Shapes
 {
-    public const double Line = 1.7;
+    public static readonly Color Gold = Paint.Hex(0xD9BE7A), Celadon = Paint.Hex(0x8DB394);
 
     /// <summary>A card, field or button: a shadow if it is lifted, the fill and an outline.</summary>
-    public static void Box(DrawingContext dc, Theme theme, Rect rect, Color fill, double depth, double radius, double dpi)
+    public static void Box(DrawingContext dc, Theme theme, Rect rect, Color fill, double depth, Role role, double dpi)
     {
-        var ink = theme.Colors.Ink;
         if (theme.IsPixel)
         {
             double line = Paint.Snap(2, dpi), drop = Paint.Snap(depth, dpi);
-            if (depth > 0) Stairs(dc, Rect.Offset(rect, drop, drop), 1, line, ink);
-            Stairs(dc, rect, 1, line, ink);
+            if (depth > 0) Stairs(dc, Rect.Offset(rect, drop, drop), 1, line, theme.Colors.Ink);
+            Stairs(dc, rect, 1, line, theme.Colors.Ink);
             Stairs(dc, Paint.Inset(rect, line), 1, line, fill);
             return;
         }
-        var outline = Outline(theme.Shape, Paint.Inset(rect, Line / 2), radius);
+        var shape = Outline(theme.Shape, role, rect);
         if (depth > 0)
         {
             dc.PushTransform(new TranslateTransform(0, depth));
-            dc.DrawGeometry(Paint.Brush(ink, 0.16), null, outline);
+            dc.DrawGeometry(Paint.Brush(theme.Colors.Ink, 0.1), null, shape);
             dc.Pop();
         }
-        dc.DrawGeometry(Paint.Brush(fill), Paint.Pen(ink, Line), outline);
+        dc.DrawGeometry(Paint.Brush(fill), null, shape);
+        dc.DrawGeometry(null, Border(theme, role, out var width), Outline(theme.Shape, role, rect, width / 2));
+    }
+
+    public static Pen Border(Theme theme, Role role, out double width)
+    {
+        var ink = theme.Colors.Ink;
+        var isWindow = role == Role.Window;
+        (var color, var opacity, width) = theme.Shape switch
+        {
+            Shape.Pencil => (ink, isWindow ? 0.7 : 0.4, isWindow ? 1.5 : 1.2),
+            Shape.Jade => isWindow ? (ink, 0.7, 1.5) : (Celadon, 1, 1.1),
+            Shape.Tech => (ink, isWindow ? 1 : 0.32, isWindow ? 1.6 : 1.1),
+            _ => (ink, 1, isWindow ? 2.4 : 1.6)
+        };
+        return Paint.Pen(color, width, opacity);
     }
 
     /// <summary>A rectangle whose corners are cut into stair steps.</summary>
     public static void Stairs(DrawingContext dc, Rect rect, int steps, double step, Color color)
     {
-        for (var index = 0; index <= steps; index++)
-        {
-            double dx = index * step, dy = (steps - index) * step;
-            if (rect.Width > 2 * dx && rect.Height > 2 * dy)
-                dc.DrawRectangle(Paint.Brush(color), null, new Rect(rect.X + dx, rect.Y + dy, rect.Width - 2 * dx, rect.Height - 2 * dy));
-        }
+        foreach (var part in StairParts(rect, steps, step)) dc.DrawRectangle(Paint.Brush(color), null, part);
     }
 
-    public static Geometry StairsClip(Rect rect, int steps, double step)
-    {
-        var shape = new GeometryGroup { FillRule = FillRule.Nonzero };
-        for (var index = 0; index <= steps; index++)
-            shape.Children.Add(new RectangleGeometry(new Rect(rect.X + index * step, rect.Y + (steps - index) * step,
-                rect.Width - 2 * index * step, rect.Height - 2 * (steps - index) * step)));
-        return shape;
-    }
+    public static Geometry StairsClip(Rect rect, int steps, double step) =>
+        new GeometryGroup { FillRule = FillRule.Nonzero, Children = new GeometryCollection(StairParts(rect, steps, step).Select(part => new RectangleGeometry(part))) };
 
-    public static Geometry Outline(Shape shape, Rect rect, double radius)
+    static IEnumerable<Rect> StairParts(Rect rect, int steps, double step) =>
+        from index in Enumerable.Range(0, steps + 1)
+        let dx = index * step
+        let dy = (steps - index) * step
+        where rect.Width > 2 * dx && rect.Height > 2 * dy
+        select new Rect(rect.X + dx, rect.Y + dy, rect.Width - 2 * dx, rect.Height - 2 * dy);
+
+    public static Geometry Outline(Shape shape, Role role, Rect whole, double inset = 0)
     {
-        radius = Math.Min(radius, Math.Min(rect.Width, rect.Height) / 2);
-        Geometry outline = shape switch
+        var rect = Paint.Inset(whole, inset);
+        if (rect.Width <= 0 || rect.Height <= 0) return Geometry.Empty;
+        double Size(double window, double card, double control) => Math.Min(
+            Math.Max((role == Role.Window ? window : role == Role.Control ? control : card) - inset, 2), Math.Min(rect.Width, rect.Height) / 2);
+        return shape switch
         {
-            Shape.Ink => HandDrawn(rect, radius, Math.Min(1.1, radius / 9)),
-            Shape.Pencil => HandDrawn(rect, radius * 0.7, Math.Min(0.8, radius / 12)),
-            Shape.Jade => Plaque(rect, Math.Min(radius * 0.62, 9)),
-            Shape.Tech => CutCorners(rect, Math.Min(radius * 0.7, 12)),
+            Shape.Ink => role switch
+            {
+                Role.Window => HandDrawn(whole, 30, 1.8, 3, 8, inset),
+                Role.Control => HandDrawn(whole, 13, 0.7, 3, 8, inset),
+                Role.Blob => HandDrawn(whole, 60, 4, 2, 5, inset),
+                _ => HandDrawn(whole, 17, 1.1, 3, 8, inset)
+            },
+            Shape.Pencil when role == Role.Window => TornPage(rect),
+            Shape.Pencil => Rounded(rect, Size(0, 9, 8)),
+            Shape.Jade when role == Role.Window => Corners(rect, Size(13, 0, 0), true, Size(12, 0, 0)),
+            Shape.Jade when role == Role.Card => Corners(rect, Size(0, 7, 0), false, Size(0, 7, 0)),
+            Shape.Jade => Rounded(rect, Math.Min(rect.Width, rect.Height) / 2),
+            Shape.Tech => Cut(rect, Size(22, 11, 8), Size(7, 3, 2)),
             _ => new RectangleGeometry(rect)
         };
-        outline.Freeze();
-        return outline;
     }
 
-    /// <summary>Repeatable noise in -1...1.</summary>
-    static double Noise(double seed)
-    {
-        var wave = Math.Sin(seed * 12.9898) * 43758.5453;
-        return (wave - Math.Floor(wave)) * 2 - 1;
-    }
+    static Geometry Rounded(Rect rect, double radius) => new RectangleGeometry(rect, radius, radius);
 
-    /// <summary>A rounded box drawn by hand: no two corners alike and no side quite straight.</summary>
-    static Geometry HandDrawn(Rect rect, double radius, double wobble)
+    /// <summary>A rounded box whose edge drifts a little in and out. An inset one follows the same line.</summary>
+    static Geometry HandDrawn(Rect rect, double radius, double sway, double slow, double fast, double inset)
     {
-        var seed = Math.Round(rect.Width) * 3 + Math.Round(rect.Height) * 7;
-        double Bend(int index) => Noise(seed + index) * wobble;
-        double Corner(int index) => radius * (1 + Noise(seed + 20 + index) * 0.22);
-        double left = rect.Left, top = rect.Top, right = rect.Right, bottom = rect.Bottom;
-        double a = Corner(0), b = Corner(1), c = Corner(2), d = Corner(3);
-        const double pull = 0.45;
-        var figure = new StreamGeometry();
-        using (var pen = figure.Open())
+        var box = Paint.Inset(rect, sway);
+        radius = Math.Min(radius, Math.Min(box.Width, box.Height) / 2);
+        Point[] centers = [new(box.Right - radius, box.Top + radius), new(box.Right - radius, box.Bottom - radius),
+                           new(box.Left + radius, box.Bottom - radius), new(box.Left + radius, box.Top + radius)];
+        var spots = new List<(Point Point, Vector Out)>();
+        (Point Point, Vector Out) OnCorner(int corner, double part)
         {
-            pen.BeginFigure(new Point(left + a, top + Bend(0)), true, true);
-            pen.QuadraticBezierTo(new Point((left + right) / 2, top + Bend(1)), new Point(right - b, top + Bend(2)), true, true);
-            pen.BezierTo(new Point(right - b * pull, top), new Point(right, top + b * pull), new Point(right + Bend(3), top + b), true, true);
-            pen.QuadraticBezierTo(new Point(right + Bend(4), (top + bottom) / 2), new Point(right + Bend(5), bottom - c), true, true);
-            pen.BezierTo(new Point(right, bottom - c * pull), new Point(right - c * pull, bottom), new Point(right - c, bottom + Bend(6)), true, true);
-            pen.QuadraticBezierTo(new Point((left + right) / 2, bottom + Bend(7)), new Point(left + d, bottom + Bend(8)), true, true);
-            pen.BezierTo(new Point(left + d * pull, bottom), new Point(left, bottom - d * pull), new Point(left + Bend(9), bottom - d), true, true);
-            pen.QuadraticBezierTo(new Point(left + Bend(10), (top + bottom) / 2), new Point(left + Bend(11), top + a), true, true);
-            pen.BezierTo(new Point(left, top + a * pull), new Point(left + a * pull, top), new Point(left + a, top + Bend(0)), true, true);
+            var angle = (corner - 1 + part) * Math.PI / 2;
+            var direction = new Vector(Math.Cos(angle), Math.Sin(angle));
+            return (centers[corner % 4] + direction * radius, direction);
         }
-        return figure;
+        for (var corner = 0; corner < 4; corner++)
+        {
+            var bends = Math.Max(3, (int)(radius / 5));
+            for (var bend = 0; bend <= bends; bend++) spots.Add(OnCorner(corner, (double)bend / bends));
+            var from = spots[spots.Count - 1];
+            var side = OnCorner(corner + 1, 0).Point - from.Point;
+            var steps = (int)(side.Length / 24);
+            for (var step = 1; step < steps; step++) spots.Add((from.Point + side * step / steps, from.Out));
+        }
+        var start = rect.Width * 0.37 + rect.Height * 0.11;
+        var points = spots.Select((spot, index) =>
+        {
+            var turn = (double)index / spots.Count * 2 * Math.PI;
+            return spot.Point + spot.Out * ((Math.Sin(turn * slow + start) * 0.6 + Math.Sin(turn * fast + start * 1.7) * 0.4) * sway - inset);
+        }).ToList();
+        return Paint.Path(pen =>
+        {
+            static Point Between(Point a, Point b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            pen.BeginFigure(Between(points[points.Count - 1], points[0]), true, true);
+            for (var index = 0; index < points.Count; index++)
+                pen.QuadraticBezierTo(points[index], Between(points[index], points[(index + 1) % points.Count]), true, true);
+        });
     }
 
-    /// <summary>A plaque whose corners curl inwards, as on old Chinese window frames.</summary>
-    static Geometry Plaque(Rect rect, double notch)
+    /// <summary>Half holes along the top where the wire was, an uneven tear along the bottom.</summary>
+    static Geometry TornPage(Rect rect)
     {
-        var bead = notch * 0.45;
-        var figure = new StreamGeometry();
-        using (var pen = figure.Open())
+        const double hole = 3.6, gap = 19, corner = 9;
+        return Paint.Path(pen =>
         {
-            void Turn(Point corner, int dx, int dy, bool startsVertical)
+            pen.BeginFigure(new Point(rect.Left, rect.Top + corner), true, true);
+            pen.QuadraticBezierTo(rect.TopLeft, new Point(rect.Left + corner, rect.Top), true, true);
+            var count = (int)((rect.Width - 2 * corner - gap) / gap);
+            var first = (rect.Left + rect.Right) / 2 - (count - 1) * gap / 2;
+            var tilt = 15 * Math.PI / 180;
+            for (var index = 0; index < count; index++)
             {
-                // Into the corner: a small outward bead, the inward curl, and a second bead.
-                Point Along(double x, double y) => new(corner.X + dx * x, corner.Y + dy * y);
-                var bump = new Size(bead / 2, bead / 2);
-                var curl = new Size(notch, notch);
-                if (startsVertical)
-                {
-                    pen.LineTo(Along(0, notch + bead), true, true);
-                    pen.ArcTo(Along(bead, notch), bump, 0, false, SweepDirection.Clockwise, true, true);
-                    pen.ArcTo(Along(notch, bead), curl, 0, false, SweepDirection.Counterclockwise, true, true);
-                    pen.ArcTo(Along(notch + bead, 0), bump, 0, false, SweepDirection.Clockwise, true, true);
-                }
-                else
-                {
-                    pen.LineTo(Along(notch + bead, 0), true, true);
-                    pen.ArcTo(Along(notch, bead), bump, 0, false, SweepDirection.Clockwise, true, true);
-                    pen.ArcTo(Along(bead, notch), curl, 0, false, SweepDirection.Counterclockwise, true, true);
-                    pen.ArcTo(Along(0, notch + bead), bump, 0, false, SweepDirection.Clockwise, true, true);
-                }
+                var center = new Point(first + index * gap, rect.Top + 1);
+                pen.LineTo(new Point(center.X - hole * Math.Cos(tilt), center.Y - hole * Math.Sin(tilt)), true, true);
+                pen.ArcTo(new Point(center.X + hole * Math.Cos(tilt), center.Y - hole * Math.Sin(tilt)), new Size(hole, hole), 0, true, SweepDirection.Counterclockwise, true, true);
             }
-            pen.BeginFigure(new Point(rect.Left + notch + bead, rect.Top), true, true);
-            Turn(rect.TopRight, -1, 1, false);
-            Turn(rect.BottomRight, -1, -1, true);
-            Turn(rect.BottomLeft, 1, -1, false);
-            Turn(rect.TopLeft, 1, 1, true);
-        }
-        return figure;
+            pen.LineTo(new Point(rect.Right - corner, rect.Top), true, true);
+            pen.QuadraticBezierTo(rect.TopRight, new Point(rect.Right, rect.Top + corner), true, true);
+            pen.LineTo(new Point(rect.Right, rect.Bottom - 4), true, true);
+            var x = rect.Right;
+            for (var step = 0; x > rect.Left + 12; step++)
+            {
+                double wide = 7 + step * 7 % 6, deep = step * 5 % 7 * 0.55;
+                pen.QuadraticBezierTo(new Point(x - wide / 2, rect.Bottom - deep - (step % 2 == 0 ? 1.4 : -0.4)), new Point(x - wide, rect.Bottom - deep), true, true);
+                x -= wide;
+            }
+            pen.LineTo(new Point(rect.Left, rect.Bottom - 3), true, true);
+        });
     }
 
-    /// <summary>Two opposite corners cut off, the other two barely rounded.</summary>
-    static Geometry CutCorners(Rect rect, double cut)
+    /// <summary>
+    /// Corners like an old plaque, each with a small bite. The top ones can instead be two scallops,
+    /// like the shoulder of a cloud collar.
+    /// </summary>
+    static Geometry Corners(Rect rect, double top, bool isCloud, double bottom) => Paint.Path(pen =>
     {
-        const double soft = 3;
-        var figure = new StreamGeometry();
-        using (var pen = figure.Open())
+        Point[] origins = [rect.TopLeft, rect.TopRight, rect.BottomRight, rect.BottomLeft];
+        for (var index = 0; index < 4; index++)
         {
-            pen.BeginFigure(new Point(rect.Left + soft, rect.Top), true, true);
-            pen.PolyLineTo(new[] { new Point(rect.Right - cut, rect.Top), new Point(rect.Right, rect.Top + cut), new Point(rect.Right, rect.Bottom - soft) }, true, true);
-            pen.QuadraticBezierTo(rect.BottomRight, new Point(rect.Right - soft, rect.Bottom), true, true);
-            pen.PolyLineTo(new[] { new Point(rect.Left + cut, rect.Bottom), new Point(rect.Left, rect.Bottom - cut), new Point(rect.Left, rect.Top + soft) }, true, true);
-            pen.QuadraticBezierTo(rect.TopLeft, new Point(rect.Left + soft, rect.Top), true, true);
+            // Each corner is drawn as if it were the top left one, then turned into place.
+            var turn = Matrix.Identity;
+            turn.Rotate(index * 90);
+            turn.Translate(origins[index].X, origins[index].Y);
+            Point Spot(double x, double y) => turn.Transform(new Point(x, y));
+            void Start(Point point)
+            {
+                if (index == 0) pen.BeginFigure(point, true, true); else pen.LineTo(point, true, true);
+            }
+            var r = index < 2 ? top : bottom;
+            var size = new Size(r, r);
+            if (index < 2 && isCloud)
+            {
+                Start(Spot(0, 2 * r));
+                pen.ArcTo(Spot(r, r), size, 0, false, SweepDirection.Clockwise, true, true);
+                pen.ArcTo(Spot(2 * r, 0), size, 0, false, SweepDirection.Clockwise, true, true);
+            }
+            else
+            {
+                Start(Spot(0, r));
+                pen.ArcTo(Spot(r, 0), size, 0, false, SweepDirection.Counterclockwise, true, true);
+            }
         }
-        return figure;
+    });
+
+    static Geometry Cut(Rect rect, double longer, double shorter) => Paint.Path(pen =>
+    {
+        pen.BeginFigure(new Point(rect.Left + longer, rect.Top), true, true);
+        pen.PolyLineTo(new[]
+        {
+            new Point(rect.Right - shorter, rect.Top), new Point(rect.Right, rect.Top + shorter), new Point(rect.Right, rect.Bottom - longer),
+            new Point(rect.Right - longer, rect.Bottom), new Point(rect.Left + shorter, rect.Bottom), new Point(rect.Left, rect.Bottom - shorter),
+            new Point(rect.Left, rect.Top + longer)
+        }, true, true);
+    });
+
+    /// <summary>The small things that make a window belong to its theme.</summary>
+    public static void Trim(DrawingContext dc, Theme theme, Rect window)
+    {
+        double left = window.Left, top = window.Top, right = window.Right, bottom = window.Bottom;
+        switch (theme.Shape)
+        {
+            case Shape.Pencil:
+                // A strip of paper tape over the wire holes.
+                dc.PushTransform(new TranslateTransform(left + window.Width * 0.58, top + 11));
+                dc.PushTransform(new RotateTransform(-3));
+                dc.DrawRectangle(Paint.Brush(theme.Colors.Answers, 0.75), null, new Rect(-31, -8, 62, 16));
+                for (var x = -25; x < 31; x += 12) dc.DrawRectangle(Paint.Brush(Colors.White, 0.45), null, new Rect(x, -8, 5, 16));
+                dc.Pop();
+                dc.Pop();
+                break;
+            case Shape.Jade:
+                dc.DrawGeometry(null, Paint.Pen(Gold, 0.9), Outline(Shape.Jade, Role.Window, window, 4.5));
+                Clasp(dc, new Point((left + right) / 2, top + 16));
+                break;
+            case Shape.Tech:
+                var (running, attention) = (theme.Colors.Running, theme.Colors.Attention);
+                void Light(Point[] points)
+                {
+                    var glow = new LinearGradientBrush(new GradientStopCollection { new(running, 0), new(Paint.Hex(0x8FB8FF), 0.5), new(attention, 1) }, points[0], points[3])
+                        { MappingMode = BrushMappingMode.Absolute, Opacity = 0.95 };
+                    glow.Freeze();
+                    dc.DrawGeometry(null, Paint.Pen(glow, 2.4), Paint.Path(pen =>
+                    {
+                        pen.BeginFigure(points[0], false, false);
+                        pen.PolyLineTo(points.Skip(1).ToArray(), true, true);
+                    }));
+                }
+                Light([new(left + 4, top + 58), new(left + 4, top + 24), new(left + 24, top + 4), new(left + window.Width * 0.42, top + 4)]);
+                Light([new(right - 4, bottom - 64), new(right - 4, bottom - 24), new(right - 24, bottom - 4), new(left + window.Width * 0.72, bottom - 4)]);
+                break;
+        }
     }
+
+    /// <summary>A jade ring on a gold cord, closing the collar.</summary>
+    static void Clasp(DrawingContext dc, Point middle)
+    {
+        foreach (var side in new[] { -1, 1 })
+        {
+            Point Spot(double x, double y) => new(middle.X + side * x, middle.Y + y);
+            dc.DrawGeometry(null, Paint.Pen(Gold, 1.6), Paint.Path(pen =>
+            {
+                pen.BeginFigure(Spot(10, 0), false, false);
+                pen.BezierTo(Spot(20, 1), Spot(22, -11), Spot(34, -11), true, true);
+            }));
+            dc.DrawEllipse(Paint.Brush(Gold), null, Spot(12, -0.2), 2.2, 2.2);
+        }
+        var jade = new LinearGradientBrush(Paint.Hex(0xD2EDD3), Paint.Hex(0x86BE94), 90);
+        jade.Freeze();
+        dc.DrawGeometry(jade, Paint.Pen(Paint.Hex(0x5E9270), 1),
+            new CombinedGeometry(GeometryCombineMode.Exclude, new EllipseGeometry(middle, 10, 10), new EllipseGeometry(middle, 3.6, 3.6)));
+    }
+
+    /// <summary>What the chosen pet stands on in the picker: a blob of paint, a crayon scribble, a full moon or a lit platform.</summary>
+    public static void Spot(DrawingContext dc, Theme theme, Rect cell, Color color, bool isHint, double dpi)
+    {
+        var center = new Point(cell.Left + cell.Width / 2, cell.Top + cell.Height / 2);
+        Rect Around(double width, double height) => new(center.X - width / 2, center.Y - height / 2, width, height);
+        switch (theme.Shape)
+        {
+            case Shape.Pixel:
+                Box(dc, theme, cell, color, 0, Role.Card, dpi);
+                break;
+            case Shape.Ink:
+                dc.DrawGeometry(Paint.Brush(color), isHint ? null : Paint.Pen(theme.Colors.Ink, 1.7), Outline(Shape.Ink, Role.Blob, Around(122, 96)));
+                break;
+            case Shape.Pencil:
+                dc.DrawGeometry(null, Paint.Pen(color, 7, 0.85), Scribble(Around(118, 78)));
+                break;
+            case Shape.Jade:
+                dc.DrawEllipse(Paint.Brush(color, isHint ? 1 : 0.6), null, center, 50, 50);
+                if (!isHint) dc.DrawEllipse(null, Paint.Pen(Gold, 1), center, 46, 46);
+                break;
+            case Shape.Tech:
+                var platform = Around(126, 96);
+                dc.DrawGeometry(Paint.Brush(color, isHint ? 1 : 0.45), null, Outline(Shape.Tech, Role.Card, platform));
+                if (isHint) break;
+                var light = new LinearGradientBrush(new GradientStopCollection { new(theme.Colors.Running, 0), new(theme.Colors.Answers, 0.5), new(theme.Colors.Attention, 1) }, 0);
+                light.Freeze();
+                dc.DrawRoundedRectangle(light, null, new Rect(center.X - 37, platform.Bottom - 3, 74, 3), 1.5, 1.5);
+                break;
+        }
+    }
+
+    /// <summary>Back and forth inside an oval, the way a crayon fills one in.</summary>
+    static Geometry Scribble(Rect rect) => Paint.Path(pen =>
+    {
+        const int strokes = 19;
+        var middle = new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+        for (var index = 0; index <= strokes; index++)
+        {
+            var part = (double)index / strokes * 2 - 1;
+            var isUp = index % 2 == 0;
+            var reach = Math.Sqrt(Math.Max(0, 1 - part * part)) * rect.Height / 2 + index * 5 % 4;
+            var point = new Point(middle.X + part * rect.Width / 2 + (isUp ? 5 : -5), middle.Y + (isUp ? -reach : reach));
+            if (index == 0) pen.BeginFigure(point, false, false); else pen.LineTo(point, true, true);
+        }
+    });
 }

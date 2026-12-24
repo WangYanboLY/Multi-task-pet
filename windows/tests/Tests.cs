@@ -11,7 +11,7 @@ namespace AgentPet;
 
 /// <summary>
 /// Checks the app's rules and draws every window to a picture.
-/// Usage: Tests.exe draw [folder]   or   Tests.exe live [Agent Pet folder] [folder]
+/// Usage: Tests.exe draw [folder]   or   Tests.exe live [Agent Pet folder] [demo.py] [folder]
 /// </summary>
 static class Tests
 {
@@ -20,7 +20,7 @@ static class Tests
     [STAThread]
     static int Main(string[] arguments)
     {
-        if (arguments[0] == "live") return Live.Run(arguments[1], arguments[2]);
+        if (arguments[0] == "live") return Live.Run(arguments[1], arguments[2], arguments[3]);
         _ = new Application();
         Rules();
         Draw(arguments[1]);
@@ -47,20 +47,27 @@ static class Tests
         var path = Path.Combine(folder, "resolved-tasks.json");
         AgentTask Task(string revision, string status = "idle") =>
             new() { Id = "codex:" + id, Source = "Codex", Title = "t", Lane = "answers", Status = status, AnswerRevision = revision, UpdatedAt = "2026-12-24T00:00:00Z" };
+        var readPath = Path.Combine(folder, "read-answers.json");
+        var read = new ReadAnswers(readPath);
+        read.Add([Task("1")]);
+        read = new ReadAnswers(readPath);
         var handled = new Handled(path);
-        handled.Add([Task("1")]);
-        Check(new Overview([Task("1")], handled).Count(Lane.Answers) == 0, "a ticked answer leaves the yellow circle");
+        Check(new Overview([Task("1")], handled, read).Count(Lane.Answers) == 0, "a ticked answer leaves the yellow circle, also after a restart");
+        Check(new Overview([Task("2")], handled, read).Count(Lane.Answers) == 1, "the next answer counts again");
+        read = new ReadAnswers(path + ".none");
+        handled.Add(Task("1"));
+        Check(new Overview([Task("1")], handled, read).Count(Lane.Answers) == 0, "a handled conversation leaves its circle");
         handled = new Handled(path);
         handled.Reconcile([Task("1")]);
         Check(handled.Contains("codex:" + id), "it stays away after a restart");
         handled.Reconcile([Task("1", "unknown")]);
         Check(handled.Contains("codex:" + id), "a silent browser tab does not bring it back");
         handled.Reconcile([Task("2")]);
-        Check(new Overview([Task("2")], handled).Count(Lane.Answers) == 1, "a new answer brings it back");
+        Check(new Overview([Task("2")], handled, read).Count(Lane.Answers) == 1, "a new answer brings it back");
 
         var tasks = new TaskStore();
         tasks.Reload();
-        var overview = new Overview(tasks.Tasks, new Handled(path));
+        var overview = new Overview(tasks.Tasks, new Handled(path), read);
         Check(Lanes.All.All(lane => overview.Count(lane) > 0), "the collector filled all three circles");
         Check(Lanes.All.All(lane => overview.Count(lane) == overview.Count(lane, Category.Gpt) + overview.Count(lane, Category.Claude)), "GPT plus Claude is the number in the circle");
         Check(tasks.Tasks.Where(task => task.Lane is "answers" or "attention").All(task => task.Reason != null), "everything that waits says why");
@@ -80,7 +87,7 @@ static class Tests
         foreach (var theme in Themes.All())
         {
             var isComplete = theme.Pets.All(pet => pet is PixelPet { Awake.Count: > 0 }
-                || pet is PicturePet pictures && new[] { new Pose(), new Pose { Asleep = true }, new Pose { Lift = 1 } }.Select(pictures.For).Distinct().Count(picture => picture != null) == 3);
+                || pet is PicturePet pictures && new[] { new Pose(), new Pose { Asleep = true }, new Pose { Happy = true } }.Select(pictures.For).Distinct().Count(picture => picture != null) == 3);
             Check(isComplete && theme.Pets.Count >= 9, $"{theme.Name}: all {theme.Pets.Count} pets have their pictures");
         }
         Directory.Delete(folder, true);

@@ -6,6 +6,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Automation;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace AgentPet;
@@ -23,97 +25,191 @@ static class Live
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
 
     static string folder = "";
+    static Process app = null!;
     static int failures;
 
-    public static int Run(string app, string pictures)
+    /// <param name="installed">The finished app's folder.</param>
+    /// <param name="demo">demo.py, which can also finish one of the made-up conversations.</param>
+    /// <param name="pictures">Where the pictures go.</param>
+    public static int Run(string installed, string demo, string pictures)
     {
         folder = pictures;
         Directory.CreateDirectory(folder);
         SetCursorPos(300, 300);
-        using var process = Process.Start(Path.Combine(app, "AgentPet.exe"))!;
-        try { Use(process); }
+        app = Process.Start(Path.Combine(installed, "AgentPet.exe"))!;
+        try { Use(Path.Combine(installed, "python", "python.exe"), demo); }
+        catch (Exception error) { Check(false, error.ToString()); }
         finally
         {
             Picture("last");
-            if (!process.HasExited) process.Kill();
+            if (!app.HasExited) app.Kill();
         }
         Console.WriteLine(failures == 0 ? "All live checks passed" : $"{failures} live checks failed");
         return failures;
     }
 
-    static void Use(Process process)
+    static void Use(string python, string demo)
     {
-        List<Native.Box> Windows()
-        {
-            var boxes = new List<Native.Box>();
-            EnumWindows((window, _) =>
-            {
-                GetWindowThreadProcessId(window, out var owner);
-                if (owner == process.Id && IsWindowVisible(window) && Native.GetWindowRect(window, out var box) && box.Width > 50) boxes.Add(box);
-                return true;
-            }, IntPtr.Zero);
-            return boxes.OrderBy(box => box.Width).ToList();
-        }
-
-        Check(Wait(() => Windows().Count == 1, 20), "the pet appears");
-        var pet = Windows()[0];
+        Check(Wait(() => Boxes().Count == 1 && Settled(), 20), "the pet appears and takes its place");
+        var pet = Boxes()[0];
         var area = Forms.Screen.PrimaryScreen.WorkingArea;
-        Console.WriteLine($"     pet {pet.Left},{pet.Top} {pet.Width}x{pet.Height} on {area}");
-        Check(pet.Right <= area.Right && pet.Bottom <= area.Bottom, "it stands inside the screen");
+        Console.WriteLine($"     pet at {pet.Left},{pet.Top}, {pet.Width}x{pet.Height}, on {area}");
+        Check(pet.Right > area.Right - 60 && pet.Bottom > area.Bottom - 60 && pet.Right <= area.Right && pet.Bottom <= area.Bottom, "it stands in the bottom right corner");
         var tasks = Storage.PathOf("tasks.json");
         Check(Wait(() => File.Exists(tasks), 20), "the bundled collector writes its first snapshot");
         Thread.Sleep(3500);
         Picture("1-pet");
 
+        // Pointing.
         var before = GetForegroundWindow();
-        Move(pet.Left + pet.Width * 2 / 5, pet.Top + pet.Height * 2 / 3);
-        Check(Wait(() => Windows().Count == 2, 5), "pointing at the pet opens the panel");
+        void PointAtPet() => Move(pet.Left + pet.Width * 2 / 5, pet.Top + pet.Height * 3 / 4);
+        PointAtPet();
+        Check(Wait(() => Boxes().Count == 2, 5), "pointing at the pet opens the panel");
         Thread.Sleep(700);
         Picture("2-panel");
-        var panel = Windows().Last();
+        var panel = Boxes().Last();
         Check(panel.Right <= area.Right && panel.Bottom <= area.Bottom && panel.Left >= 0 && panel.Top >= 0, "the panel stays on the screen");
         Check(GetForegroundWindow() == before, "the panel leaves the keyboard where it was");
-
         // The red circle sits at the top right of the pet.
-        Move(pet.Left + pet.Width * 79 / 124, pet.Top + pet.Height * 30 / 142);
-        Thread.Sleep(900);
+        Move(pet.Left + pet.Width * 79 / 124, pet.Top + pet.Height * 46 / 158);
+        Check(Wait(() => Part("升级构建脚本") != null, 3), "pointing at the red circle shows what waits for the user");
+        Thread.Sleep(500);
         Picture("3-red-circle");
-
         Move(panel.Left + 150, panel.Top + 300);
         Thread.Sleep(900);
-        Check(Windows().Count == 2, "the panel stays open under the pointer");
+        Check(Boxes().Count == 2, "the panel stays open under the pointer");
         Move(60, 60);
-        Check(Wait(() => Windows().Count == 1, 5), "and closes after the pointer has left");
+        Check(Wait(() => Boxes().Count == 1, 5), "and closes after the pointer has left");
 
-        Move(pet.Left + pet.Width * 2 / 5, pet.Top + pet.Height * 2 / 3);
-        Wait(() => Windows().Count == 2, 5);
-        Click(0x0008, 0x0010);
-        Thread.Sleep(900);
-        Picture("4-picker");
-        Check(Windows().Count == 2 && Windows().Last().Width != panel.Width, "a right click swaps the panel for the picker");
+        // Opening a conversation. A stand-in for the ChatGPT app writes down the link it is given.
+        var opened = Path.Combine(Path.GetTempPath(), "agent-pet-link.txt");
+        using (var link = Registry.CurrentUser.CreateSubKey(@"Software\Classes\codex"))
+        {
+            link.SetValue("URL Protocol", "");
+            using var command = link.CreateSubKey(@"shell\open\command");
+            command.SetValue("", $"cmd.exe /c echo %1>\"{opened}\"");
+        }
+        PointAtPet();
+        Wait(() => Boxes().Count == 2, 5);
+        Press("进行中 3");
+        Press("GPT 1");
+        Press("把登录页改成两栏布局");
+        Check(Wait(() => File.Exists(opened) && File.ReadAllText(opened).StartsWith("codex://threads/"), 8), "clicking a conversation opens it by its link");
+
+        // Ticking and writing.
+        PointAtPet();
+        Wait(() => Boxes().Count == 2, 5);
+        Press("新回答 5");
+        Press("Claude 4");
+        Press("标为已读");
+        Check(Wait(() => Part("新回答 4") != null, 3), "ticking an answer lowers the yellow number");
+        Press("随手记下一个想法…");
+        Forms.Clipboard.SetText("在 Windows 上记一笔");
+        Forms.SendKeys.SendWait("^v");
+        Thread.Sleep(300);
+        Picture("4-note");
+        Forms.SendKeys.SendWait("{ENTER}");
+        var thoughts = Storage.PathOf("thoughts.jsonl");
+        Check(Wait(() => File.ReadAllText(thoughts).Contains("在 Windows 上记一笔"), 3), "a note is typed and saved");
         Move(60, 60);
-        Click(0x0002, 0x0004);
-        Check(Wait(() => Windows().Count == 1, 5), "clicking elsewhere closes the picker");
+        Wait(() => Boxes().Count == 1, 5);
 
-        Move(pet.Left + pet.Width * 2 / 5, pet.Top + pet.Height * 2 / 3);
+        // A conversation finishes.
+        Process.Start(new ProcessStartInfo(python, $"\"{demo}\" \"{Storage.UserFolder}\" finish") { UseShellExecute = false })!.WaitForExit();
+        Check(Wait(() => PetName().Contains("进行中 2，新回答 5"), 12), "a finished conversation moves from green to yellow");
+        Thread.Sleep(1200);
+        Picture("5-finished");
+
+        // Every theme.
+        foreach (var (theme, name, key) in new[] { ("线条", "比心兔", "line"), ("简笔彩铅", "柴犬", "pencil"), ("仙侠", "灵狐", "jade"), ("赛博朋克", "滑板客", "tech"), ("像素", "柴犬", "pixel") })
+        {
+            PointAtPet();
+            Thread.Sleep(300);
+            Click(0x0008, 0x0010);
+            Check(Wait(() => Boxes().Count == 2 && Part(theme) != null, 5), $"a right click opens the picker ({theme})");
+            Press(theme);
+            Press(name);
+            Thread.Sleep(700);
+            Picture($"6-{key}-picker");
+            Check(File.ReadAllText(Storage.PathOf("look.json")).Contains($"\"{key}\""), $"{theme} is remembered");
+            Move(60, 60);
+            Click(0x0002, 0x0004);
+            Check(Wait(() => Boxes().Count == 1, 5), "clicking elsewhere closes the picker");
+            PointAtPet();
+            Wait(() => Boxes().Count == 2, 5);
+            Thread.Sleep(900);
+            Picture($"6-{key}-panel");
+            Move(60, 60);
+            Wait(() => Boxes().Count == 1, 5);
+        }
+
+        // Dragging.
+        PointAtPet();
         Thread.Sleep(400);
         mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
         for (var step = 1; step <= 20; step++)
         {
-            Move(pet.Left + pet.Width * 2 / 5 - 25 * step, pet.Top + pet.Height * 2 / 3 - 12 * step);
+            Move(pet.Left + pet.Width * 2 / 5 - 25 * step, pet.Top + pet.Height * 3 / 4 - 12 * step);
             Thread.Sleep(20);
         }
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
         Thread.Sleep(900);
-        var moved = Windows()[0];
-        Console.WriteLine($"     pet moved to {moved.Left},{moved.Top}");
-        Check(Math.Abs(moved.Left - pet.Left + 500) < 40 && Math.Abs(moved.Top - pet.Top + 240) < 40, "the pet can be dragged");
-        Picture("5-dragged");
+        var moved = Boxes()[0];
+        Check(Math.Abs(moved.Left - pet.Left + 500) < 40 && Math.Abs(moved.Top - pet.Top + 240) < 40, $"the pet can be dragged, now at {moved.Left},{moved.Top}");
+        Picture("7-dragged");
 
-        var collectors = Process.GetProcessesByName("python").Where(python => python.StartTime > process.StartTime).ToList();
-        Console.WriteLine($"     {collectors.Count} collector, app uses {process.WorkingSet64 >> 20} MB and {process.TotalProcessorTime.TotalSeconds:0.0} s of CPU in {(DateTime.Now - process.StartTime).TotalSeconds:0} s");
-        process.Kill();
-        Check(Wait(() => collectors.All(python => python.HasExited), 8), "the collector ends with the app");
+        var collectors = Process.GetProcessesByName("python").Where(process => process.StartTime > app.StartTime).ToList();
+        app.Refresh();
+        Console.WriteLine($"     app uses {app.WorkingSet64 >> 20} MB and {app.TotalProcessorTime.TotalSeconds:0.0} s of CPU in {(DateTime.Now - app.StartTime).TotalSeconds:0} s");
+        app.Kill();
+        Check(collectors.Count == 1 && Wait(() => collectors.All(process => process.HasExited), 8), "the collector ends with the app");
+    }
+
+    /// <summary>The app's visible windows, the pet first.</summary>
+    static List<(IntPtr Window, Native.Box Box)> Windows()
+    {
+        var found = new List<(IntPtr, Native.Box)>();
+        EnumWindows((window, _) =>
+        {
+            GetWindowThreadProcessId(window, out var owner);
+            if (owner == app.Id && IsWindowVisible(window) && Native.GetWindowRect(window, out var box) && box.Width > 50 && box.Height > 50) found.Add((window, box));
+            return true;
+        }, IntPtr.Zero);
+        return found.OrderBy(window => window.Item2.Width).ToList();
+    }
+
+    static List<Native.Box> Boxes() => Windows().Select(window => window.Box).ToList();
+
+    /// <summary>The window has stopped moving.</summary>
+    static bool Settled()
+    {
+        var first = Boxes()[0];
+        Thread.Sleep(400);
+        return Boxes().FirstOrDefault().Equals(first);
+    }
+
+    static string PetName() => AutomationElement.FromHandle(Windows()[0].Window).FindFirst(TreeScope.Descendants,
+        new PropertyCondition(AutomationElement.AutomationIdProperty, "pet"))?.Current.Name ?? "";
+
+    /// <summary>A part of the panel or picker by the name a screen reader gives it.</summary>
+    static AutomationElement? Part(string name)
+    {
+        var windows = Windows();
+        return windows.Count < 2 ? null : AutomationElement.FromHandle(windows.Last().Window).FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.NameProperty, name));
+    }
+
+    static void Press(string name)
+    {
+        if (!Wait(() => Part(name) != null, 3))
+        {
+            Check(false, $"there is something called {name}");
+            return;
+        }
+        var place = Part(name)!.Current.BoundingRectangle;
+        Move((int)(place.Left + place.Width / 2), (int)(place.Top + place.Height / 2));
+        Click(0x0002, 0x0004);
+        Thread.Sleep(350);
     }
 
     static void Check(bool passed, string what)

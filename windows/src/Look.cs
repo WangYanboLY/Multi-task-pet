@@ -66,14 +66,64 @@ sealed class PixelPet : Pet
 /// <summary>A pet made of transparent pictures that share one canvas. Only <c>idle</c> is required.</summary>
 sealed class PicturePet : Pet
 {
+    /// <summary>How far the rim reaches beyond the picture, in the picture's own pixels.</summary>
+    public const int Rim = 5;
+
     readonly Func<string, BitmapSource?> open;
     readonly Dictionary<string, BitmapSource?> pictures = [];
+    readonly Dictionary<BitmapSource, BitmapSource> rimmed = [];
 
     public PicturePet(Func<string, BitmapSource?> open) => this.open = open;
 
+    /// <summary>The picture with a thin pale rim, which keeps dark drawings visible on a dark desktop.</summary>
+    public BitmapSource? RimmedFor(Pose pose)
+    {
+        if (For(pose) is not { } picture) return null;
+        return rimmed.TryGetValue(picture, out var ready) ? ready : rimmed[picture] = AddRim(picture);
+    }
+
+    static BitmapSource AddRim(BitmapSource picture)
+    {
+        int width = picture.PixelWidth, height = picture.PixelHeight, wide = width + 2 * Rim, tall = height + 2 * Rim;
+        var pixels = new byte[width * height * 4];
+        new FormatConvertedBitmap(picture, PixelFormats.Pbgra32, null, 0).CopyPixels(pixels, width * 4, 0);
+        int Alpha(int x, int y) => x < 0 || y < 0 || x >= width || y >= height ? 0 : pixels[(y * width + x) * 4 + 3];
+
+        var rim = new double[wide * tall];
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                var alpha = Alpha(x, y);
+                if (alpha == 0 || Math.Min(Math.Min(Alpha(x - 1, y), Alpha(x + 1, y)), Math.Min(Alpha(x, y - 1), Alpha(x, y + 1))) == 255) continue;
+                // Every point of the edge leaves a round dab.
+                for (var dy = -Rim; dy <= Rim; dy++)
+                    for (var dx = -Rim; dx <= Rim; dx++)
+                    {
+                        var strength = Math.Min(1, Rim + 0.5 - Math.Sqrt(dx * dx + dy * dy)) * alpha / 255;
+                        var spot = (y + dy + Rim) * wide + x + dx + Rim;
+                        if (strength > rim[spot]) rim[spot] = strength;
+                    }
+            }
+
+        var result = new byte[wide * tall * 4];
+        for (var y = 0; y < tall; y++)
+            for (var x = 0; x < wide; x++)
+            {
+                int spot = (y * wide + x) * 4, from = ((y - Rim) * width + x - Rim) * 4;
+                var alpha = Alpha(x - Rim, y - Rim);
+                var behind = rim[y * wide + x] * (255 - alpha) / 255;
+                var pale = PetArt.Edge;
+                byte Mix(int channel, byte color) => (byte)Math.Round((alpha == 0 ? 0 : pixels[from + channel]) + behind * color);
+                (result[spot], result[spot + 1], result[spot + 2], result[spot + 3]) = (Mix(0, pale.B), Mix(1, pale.G), Mix(2, pale.R), Mix(3, 255));
+            }
+        var edged = BitmapSource.Create(wide, tall, 96, 96, PixelFormats.Pbgra32, null, result, wide * 4);
+        edged.Freeze();
+        return edged;
+    }
+
     public BitmapSource? For(Pose pose) =>
         pose.Asleep ? Picture("sleep") ?? Picture("blink") ?? Picture("idle")
-        : pose.Lift > 0 || pose.Happy ? Picture("hop") ?? Picture("idle")
+        : pose.Happy ? Picture("hop") ?? Picture("idle")
         : pose.EyesClosed ? Picture("blink") ?? Picture("idle")
         : Picture("idle");
 

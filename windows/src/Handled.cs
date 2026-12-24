@@ -41,15 +41,13 @@ sealed class Handled
 
     public bool Contains(string id) => Items.Any(item => item.Id == id);
 
-    public void Add(IEnumerable<AgentTask> tasks)
-    {
-        var added = tasks.Select(task => new HandledTask
+    public void Add(AgentTask task) => Save([
+        new HandledTask
         {
             Id = task.Id, Source = task.Source, Title = task.DisplayTitle, Status = task.Status, Revision = task.AnswerRevision,
             HandledAt = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
-        }).ToList();
-        Save([.. added, .. Items.Where(item => added.All(task => task.Id != item.Id))]);
-    }
+        },
+        .. Items.Where(item => item.Id != task.Id)]);
 
     public void Restore(string id) => Save([.. Items.Where(item => item.Id != id)]);
 
@@ -70,6 +68,32 @@ sealed class Handled
     {
         Items = items;
         Storage.Write(path, new Saved { Items = items });
+    }
+}
+
+/// <summary>
+/// The answers ticked off or opened from the pet. Codex and Claude only notice the ones that are
+/// opened in their own windows.
+/// </summary>
+sealed class ReadAnswers
+{
+    readonly string path;
+    /// <summary>The last answer dealt with in each conversation.</summary>
+    readonly Dictionary<string, string> read = [];
+
+    public ReadAnswers(string? path = null)
+    {
+        this.path = path ?? Storage.PathOf("read-answers.json");
+        try { read = Storage.Read<Dictionary<string, string>>(this.path) ?? []; }
+        catch (Exception error) when (error is IOException or SerializationException or UnauthorizedAccessException) { }
+    }
+
+    public bool Contains(AgentTask task) => task.Lane == Lanes.Key(Lane.Answers) && read.TryGetValue(task.Id, out var answer) && answer == (task.AnswerRevision ?? "");
+
+    public void Add(IEnumerable<AgentTask> tasks)
+    {
+        foreach (var task in tasks.Where(task => task.Lane == Lanes.Key(Lane.Answers))) read[task.Id] = task.AnswerRevision ?? "";
+        Storage.Write(path, read);
     }
 }
 

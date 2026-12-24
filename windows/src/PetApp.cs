@@ -19,6 +19,7 @@ sealed class PetApp : Application
     readonly Dashboard dashboard;
     readonly Floating pet, panel, picker;
     readonly Tray tray;
+    readonly DateTimeOffset launched = DateTimeOffset.Now;
     /// <summary>The answers and requests already announced. Null until the first look.</summary>
     HashSet<string>? announced;
     DateTime outsideSince = DateTime.MaxValue;
@@ -63,11 +64,15 @@ sealed class PetApp : Application
     {
         base.OnStartup(e);
         collector.Start();
+        // The window only knows its size once it is shown, so it stays invisible until it stands in its corner.
+        pet.Opacity = 0;
         pet.Show();
+        pet.UpdateLayout();
         var area = Forms.Screen.PrimaryScreen.WorkingArea;
         var box = pet.Box;
         var margin = (int)(28 * Paint.Dpi(view));
         Native.Move(pet.Handle, area.Right - box.Width - margin, area.Bottom - box.Height - margin);
+        pet.Opacity = 1;
         Reload();
     }
 
@@ -91,14 +96,18 @@ sealed class PetApp : Application
         if (panel.IsVisible) dashboard.Refresh();
     }
 
-    /// <summary>Tells the user once about every new answer and request. What was there at launch is not news.</summary>
+    /// <summary>Tells the user once about every new answer and request.</summary>
     void Announce()
     {
-        static string Key(AgentTask task) => $"{task.Id}|{task.Lane}|{task.AnswerRevision}";
+        static string Key(AgentTask task) => $"{task.Id} {task.AnswerRevision} {task.Reason}";
         var waiting = store.Tasks.Tasks.Where(task => task.Lane is "answers" or "attention" && Sources.IsKnown(task.Source)).ToList();
-        if (announced != null)
-            foreach (var task in waiting.Where(task => !announced.Contains(Key(task)) && !store.Handled.Contains(task.Id))) tray.Announce(task);
-        announced = [.. announced ?? [], .. waiting.Select(Key)];
+        if (announced == null)
+        {
+            // Whatever is already there when the pet starts is not news, nor is what an old snapshot left out.
+            if (store.Tasks.GeneratedAt > launched) announced = [.. waiting.Select(Key)];
+            return;
+        }
+        foreach (var task in waiting.Where(task => announced.Add(Key(task)) && !store.Handled.Contains(task.Id) && !store.Read.Contains(task))) tray.Announce(task);
     }
 
     /// <summary>Opens a conversation the user picked from a notification.</summary>
@@ -106,7 +115,7 @@ sealed class PetApp : Application
     {
         if (Links.ForTask(task.Id, task.Source, task.Url) is { } link && Launch(link))
         {
-            if (task.Lane == Lanes.Key(Lane.Answers)) store.Handled.Add([task]);
+            if (task.Lane == Lanes.Key(Lane.Answers)) store.Finish([task]);
             view.Refresh();
             return;
         }

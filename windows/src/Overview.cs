@@ -34,8 +34,8 @@ sealed class Overview
 {
     readonly Dictionary<Lane, List<AgentTask>> lanes;
 
-    public Overview(IReadOnlyList<AgentTask> tasks, Handled handled) => lanes = Lanes.All.ToDictionary(lane => lane, lane => tasks
-        .Where(task => task.Lane == Lanes.Key(lane) && Sources.IsKnown(task.Source) && !handled.Contains(task.Id))
+    public Overview(IReadOnlyList<AgentTask> tasks, Handled handled, ReadAnswers read) => lanes = Lanes.All.ToDictionary(lane => lane, lane => tasks
+        .Where(task => task.Lane == Lanes.Key(lane) && Sources.IsKnown(task.Source) && !handled.Contains(task.Id) && !read.Contains(task))
         .OrderByDescending(task => task.UpdatedAt, StringComparer.Ordinal).ToList());
 
     public List<AgentTask> Items(Lane lane, Category category) => lanes[lane].Where(task => Sources.Includes(category, task.Source)).ToList();

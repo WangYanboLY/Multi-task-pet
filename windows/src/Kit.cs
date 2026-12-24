@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -42,7 +43,7 @@ sealed class Kit(Theme theme)
         var mark = Icon(AgentPet.Icon.Check, isOn ? Colors.LaneInk : System.Windows.Media.Colors.Transparent);
         return new PressButton(theme, isOn ? Colors.Running : Colors.Card, false)
         {
-            Content = mark, Action = action, Named = name, ToolTip = name, Width = 18, Height = 18, Radius = 6, Depth = 0,
+            Content = mark, Action = action, Named = name, ToolTip = name, Width = 18, Height = 18, Depth = 0,
             Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Top
         };
     }
@@ -51,23 +52,24 @@ sealed class Kit(Theme theme)
     public PressButton Plain(UIElement content, string name, Action? action) =>
         new(theme, null, false) { Content = content, Action = action, Named = name, HorizontalContentAlignment = HorizontalAlignment.Stretch };
 
-    public FrameworkElement Boxed(UIElement content, Color fill, Thickness padding, bool lifted = false, double radius = 12) =>
-        new Box(theme, fill, lifted ? 3 : 0, radius) { Child = new Border { Padding = padding, Child = content } };
+    public FrameworkElement Boxed(UIElement content, Color fill, Thickness padding, bool lifted = false, Role role = Role.Card) =>
+        new Box(theme, fill, lifted ? 3 : 0, role) { Child = new Border { Padding = padding, Child = content } };
 
     public FrameworkElement Badge(Lane lane, int count, double diameter) => new BadgeArt(theme, lane, count, diameter);
 
     /// <summary>A plain count next to a label, filled with the color of its lane.</summary>
     public FrameworkElement Chip(int count, Lane? lane) =>
         Boxed(Text(count.ToString(), lane == null ? Colors.Card : Colors.LaneInk), lane is { } counted ? theme.Of(counted) : Colors.Ink,
-              new Thickness(6, theme.IsPixel ? 2 : 1, 6, theme.IsPixel ? 2 : 1), radius: 9);
+              new Thickness(6, theme.IsPixel ? 2 : 1, 6, theme.IsPixel ? 2 : 1), role: Role.Control);
 
     public PressButton Tab(UIElement content, string name, bool selected, double height, Action action) =>
         new(theme, null, false)
         {
-            Content = content, Action = action, Named = name, Height = height, TabFill = selected ? Colors.Paper : Colors.Desk,
+            Content = content, Action = action, Named = name, Height = height, IsOpenTab = selected,
             VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, selected ? -2 : 0)
         };
 
+    /// <summary>Separates areas. The drawn themes let the change of color do it.</summary>
     public FrameworkElement Rule(bool faint = false) => new RuleArt(theme, faint);
 
     public static StackPanel Row(double spacing, params UIElement[] children) => Stack(Orientation.Horizontal, spacing, children);
@@ -172,10 +174,10 @@ sealed class Label : FrameworkElement
 }
 
 /// <summary>A themed box around one child.</summary>
-sealed class Box(Theme theme, Color fill, double depth, double radius) : Decorator
+sealed class Box(Theme theme, Color fill, double depth, Role role) : Decorator
 {
     protected override void OnRender(DrawingContext dc) =>
-        Shapes.Box(dc, theme, new Rect(RenderSize), fill, depth, radius, Paint.Dpi(this));
+        Shapes.Box(dc, theme, new Rect(RenderSize), fill, depth, role, Paint.Dpi(this));
 }
 
 /// <summary>Lifts off its shadow and sinks into it while pressed.</summary>
@@ -199,9 +201,10 @@ sealed class PressButton : Button
 
     public Action? Action { get; init; }
     public double Depth { get; init; } = 2;
-    public double Radius { get; init; } = 12;
-    /// <summary>Draws a tab that opens into the page below it.</summary>
-    public Color? TabFill { get; init; }
+    /// <summary>Set for a tab. The open one runs into the page below it.</summary>
+    public bool? IsOpenTab { get; init; }
+    /// <summary>Set for a pet in the picker, which stands freely unless it is the chosen one.</summary>
+    public bool? IsChosenPet { get; init; }
     public string Named { init => AutomationProperties.SetName(this, value); }
 
     bool IsDown => sunken || (IsPressed && fill != null);
@@ -213,21 +216,45 @@ sealed class PressButton : Button
         InvalidateVisual();
     }
 
-    void Sink() => RenderTransform = IsDown ? new TranslateTransform(theme.IsPixel ? 2 : 0, 2) : Transform.Identity;
+    void Sink()
+    {
+        RenderTransformOrigin = new Point(0.5, 0.5);
+        RenderTransform = IsDown ? new TranslateTransform(theme.IsPixel ? 2 : 0, 2)
+            : IsPressed && IsChosenPet != null ? new ScaleTransform(0.95, 0.95) : Transform.Identity;
+    }
+
+    protected override void OnMouseEnter(MouseEventArgs e)
+    {
+        base.OnMouseEnter(e);
+        if (IsChosenPet != null) InvalidateVisual();
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (IsChosenPet != null) InvalidateVisual();
+    }
 
     protected override void OnRender(DrawingContext dc)
     {
         var rect = new Rect(RenderSize);
         var dpi = Paint.Dpi(this);
-        if (TabFill is { } tab)
+        var colors = theme.Colors;
+        // Transparent, but still there to be clicked.
+        dc.DrawRectangle(Brushes.Transparent, null, rect);
+        if (IsOpenTab is { } isOpen)
         {
             dc.PushClip(new RectangleGeometry(rect));
-            Shapes.Box(dc, theme, new Rect(0, 0, rect.Width, rect.Height + (theme.IsPixel ? 6 : 14)), tab, 0, Radius, dpi);
+            if (theme.IsPixel) Shapes.Box(dc, theme, new Rect(0, 0, rect.Width, rect.Height + 6), isOpen ? colors.Paper : colors.Desk, 0, Role.Card, dpi);
+            else dc.DrawGeometry(Paint.Brush(colors.Paper, isOpen ? 1 : 0.45), null, Shapes.Outline(theme.Shape, Role.Card, new Rect(0, 0, rect.Width, rect.Height + 14)));
             dc.Pop();
         }
-        else if (fill is { } color) Shapes.Box(dc, theme, rect, color, IsDown ? 0 : Depth, Radius, dpi);
-        // Transparent, but still there to be clicked.
-        else dc.DrawRectangle(Brushes.Transparent, null, rect);
+        else if (IsChosenPet is { } isChosen)
+        {
+            if (isChosen) Shapes.Spot(dc, theme, rect, colors.Running, false, dpi);
+            else if (IsMouseOver) Shapes.Spot(dc, theme, rect, Paint.Brush(colors.Desk, 0.7).Color, true, dpi);
+        }
+        else if (fill is { } color) Shapes.Box(dc, theme, rect, color, IsDown ? 0 : Depth, Role.Control, dpi);
     }
 
     static ControlTemplate MakeTemplate()
@@ -249,12 +276,12 @@ sealed class RuleArt : FrameworkElement
     public RuleArt(Theme theme, bool faint)
     {
         (this.theme, this.faint) = (theme, faint);
-        Height = theme.IsPixel ? 2 : Shapes.Line;
+        Height = theme.IsPixel ? 2 : 1;
         IsHitTestVisible = false;
     }
 
     protected override void OnRender(DrawingContext dc) =>
-        dc.DrawRectangle(Paint.Brush(theme.Colors.Ink, faint ? 0.16 : 1), null, new Rect(RenderSize));
+        dc.DrawRectangle(Paint.Brush(theme.Colors.Ink, faint ? 0.13 : theme.IsPixel ? 1 : 0), null, new Rect(RenderSize));
 }
 
 sealed class BadgeArt : FrameworkElement
@@ -335,7 +362,7 @@ sealed class IconArt : FrameworkElement
     }
 }
 
-/// <summary>The outer frame shared by every window: backdrop, content cut to its outline, and a rim on top.</summary>
+/// <summary>The outer frame shared by every window: backdrop, content cut to its outline, and a border on top.</summary>
 sealed class WindowFrame : Grid
 {
     /// <summary>Room for the shadow to the right and below.</summary>
@@ -343,52 +370,45 @@ sealed class WindowFrame : Grid
 
     public WindowFrame(Theme theme, UIElement content)
     {
-        var holder = new Border { Margin = new Thickness(Border, Border, Border + Shadow, Border + Shadow), Child = content };
+        var holder = new Border { Margin = new Thickness(Border, Border, Border + Shadow, Border + Shadow), Background = Paint.Brush(theme.Colors.Desk), Child = content };
         holder.SizeChanged += (_, _) =>
         {
             var inside = new Rect(holder.RenderSize);
-            holder.Clip = theme.IsPixel ? Shapes.StairsClip(inside, 2, Paint.Snap(2, Paint.Dpi(this))) : Shapes.Outline(theme.Shape, inside, 20);
+            holder.Clip = theme.IsPixel ? Shapes.StairsClip(inside, 2, Paint.Snap(2, Paint.Dpi(this))) : Shapes.Outline(theme.Shape, Role.Window, inside);
         };
-        Children.Add(new Layer(theme, false));
+        if (theme.IsPixel) Children.Add(new Backdrop(theme.Colors.Ink));
         Children.Add(holder);
-        Children.Add(new Layer(theme, true));
+        if (!theme.IsPixel) Children.Add(new Rim(theme) { Margin = holder.Margin });
     }
 
-    sealed class Layer : FrameworkElement
+    sealed class Backdrop(Color ink) : FrameworkElement
+    {
+        protected override void OnRender(DrawingContext dc)
+        {
+            var dpi = Paint.Dpi(this);
+            double step = Paint.Snap(2, dpi), drop = Paint.Snap(Shadow, dpi);
+            var outer = new Rect(0, 0, ActualWidth - Shadow, ActualHeight - Shadow);
+            Shapes.Stairs(dc, Rect.Offset(outer, drop, drop), 4, step, ink);
+            Shapes.Stairs(dc, outer, 4, step, ink);
+        }
+    }
+
+    sealed class Rim : FrameworkElement
     {
         readonly Theme theme;
-        readonly bool isRim;
 
-        public Layer(Theme theme, bool isRim)
+        public Rim(Theme theme)
         {
-            (this.theme, this.isRim) = (theme, isRim);
-            IsHitTestVisible = !isRim;
+            this.theme = theme;
+            IsHitTestVisible = false;
         }
 
         protected override void OnRender(DrawingContext dc)
         {
-            var dpi = Paint.Dpi(this);
-            var colors = theme.Colors;
-            var outer = new Rect(0, 0, ActualWidth - Shadow, ActualHeight - Shadow);
-            var inner = Paint.Inset(outer, Border);
-            if (theme.IsPixel)
-            {
-                if (isRim) return;
-                double step = Paint.Snap(2, dpi), drop = Paint.Snap(Shadow, dpi);
-                Shapes.Stairs(dc, Rect.Offset(outer, drop, drop), 4, step, colors.Ink);
-                Shapes.Stairs(dc, outer, 4, step, colors.Ink);
-                Shapes.Stairs(dc, inner, 2, step, colors.Desk);
-                return;
-            }
-            if (isRim)
-            {
-                dc.DrawGeometry(null, Paint.Pen(colors.Ink, 2), Shapes.Outline(theme.Shape, Paint.Inset(inner, 1), 19));
-                return;
-            }
-            // A white edge, like a cut-out sticker, keeps the outline readable over dark windows.
-            var edge = Shapes.Outline(theme.Shape, inner, 20);
-            dc.DrawGeometry(Brushes.White, Paint.Pen(System.Windows.Media.Colors.White, 2 * Border), edge);
-            dc.DrawGeometry(Paint.Brush(colors.Desk), null, edge);
+            var window = new Rect(RenderSize);
+            var border = Shapes.Border(theme, Role.Window, out var width);
+            dc.DrawGeometry(null, border, Shapes.Outline(theme.Shape, Role.Window, window, width / 2));
+            Shapes.Trim(dc, theme, window);
         }
     }
 }
@@ -403,5 +423,56 @@ sealed class TitleStripes(Theme theme) : FrameworkElement
         var dpi = Paint.Dpi(this);
         for (var y = 10; y < ActualHeight - 10; y += 4)
             dc.DrawRectangle(Paint.Brush(theme.Colors.Ink), null, new Rect(0, Paint.Snap(y, dpi), ActualWidth, Paint.Snap(2, dpi)));
+    }
+}
+
+/// <summary>A short burst of confetti in the lanes' colors, out of the box that was just ticked.</summary>
+sealed class Confetti : FrameworkElement
+{
+    const double Duration = 0.75;
+
+    readonly Stopwatch clock = new();
+    Theme? theme;
+    Point origin;
+
+    public Confetti() => IsHitTestVisible = false;
+
+    public void Throw(Theme from, Point at)
+    {
+        if (!SystemParameters.ClientAreaAnimation) return;
+        (theme, origin) = (from, at);
+        if (!clock.IsRunning) CompositionTarget.Rendering += Advance;
+        clock.Restart();
+    }
+
+    void Advance(object? sender, EventArgs e)
+    {
+        if (clock.Elapsed.TotalSeconds > Duration)
+        {
+            clock.Reset();
+            CompositionTarget.Rendering -= Advance;
+        }
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (theme == null || !clock.IsRunning) return;
+        var time = clock.Elapsed.TotalSeconds;
+        Color[] colors = [.. Lanes.All.Select(theme.Of), theme.Colors.Ink];
+        for (var index = 0; index < 22; index++)
+        {
+            double angle = index / 22.0 * 2 * Math.PI + index % 3 * 0.2, speed = 150 + index * 37 % 90;
+            double x = origin.X + Math.Cos(angle) * speed * time, y = origin.Y + Math.Sin(angle) * speed * time + 420 * time * time;
+            var size = index % 3 == 0 ? 6 : 4;
+            var brush = Paint.Brush(colors[index % colors.Length]);
+            if (theme.IsPixel)
+            {
+                var spot = new Rect(Math.Round(x / 2) * 2, Math.Round(y / 2) * 2, size, size);
+                dc.DrawRectangle(Paint.Brush(theme.Colors.Ink), null, Paint.Inset(spot, -1));
+                dc.DrawRectangle(brush, null, spot);
+            }
+            else dc.DrawEllipse(brush, null, new Point(x + size / 2.0, y + size / 2.0), (size + 1) / 2.0, (size + 1) / 2.0);
+        }
     }
 }

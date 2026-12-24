@@ -2,18 +2,20 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
+using System.Windows.Controls.Primitives;
 
 namespace AgentPet;
 
 /// <summary>Themes along the top, the chosen theme's pets below.</summary>
 sealed class LookPicker : UserControl
 {
+    const double Gap = 8;
     readonly Look look;
 
     public LookPicker(Look look)
     {
         this.look = look;
+        (Width, Height) = (536, 432);
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
         look.Changed += Build;
@@ -27,9 +29,6 @@ sealed class LookPicker : UserControl
         var kit = new Kit(look.Theme);
         var colors = kit.Colors;
         var pets = look.Theme.Pets;
-        // Nine pets make a square; a bigger family gets smaller cells and more columns.
-        var (columns, scale) = pets.Count <= 9 ? (3, 0.857) : (6, 0.571);
-
         var name = new Border { Background = Paint.Brush(colors.Desk), Padding = new Thickness(10, 0, 10, 0), Child = kit.Text(look.Pet.Name, colors.Ink, true, 2, 1) };
         ((FrameworkElement)name.Child).VerticalAlignment = VerticalAlignment.Center;
         var quit = kit.IconButton(Icon.Power, "退出 Agent Pet", 26, () => QuitWanted?.Invoke());
@@ -52,19 +51,24 @@ sealed class LookPicker : UserControl
         (tabs.Height, tabs.Margin) = (46, new Thickness(14, 0, 14, 0));
         Panel.SetZIndex(tabs, 1);
 
-        var cells = new WrapPanel { Margin = new Thickness(9, 9, 9, 9), Width = columns * (120 * scale + 10) };
+        // Nine pets stand three by three; the pixel theme's 24 fit six by four at half the size.
+        var isCrowd = pets.Count > 9;
+        var (columns, scale, height) = isCrowd ? (6, 0.5714, 66) : (3, 0.96, 94);
+        var cells = new UniformGrid { Columns = columns, Margin = new Thickness(14 - Gap / 2), VerticalAlignment = VerticalAlignment.Center };
         foreach (var pet in pets)
         {
-            var selected = pet == look.Pet;
             var portrait = new PetPortrait(pet, scale) { HorizontalAlignment = HorizontalAlignment.Center };
-            var cell = kit.Button(portrait, pet.Name, () => look.Choose(pet), selected ? colors.Running : null, selected);
-            (cell.Width, cell.Height, cell.Margin, cell.ToolTip) = (120 * scale, 98 * scale, new Thickness(5), pet.Name);
-            cells.Children.Add(cell);
+            cells.Children.Add(new PressButton(kit.Theme, null, false)
+            {
+                Content = portrait, Named = pet.Name, ToolTip = pet.Name, Action = () => look.Choose(pet), IsChosenPet = pet == look.Pet,
+                Height = height, Margin = new Thickness(Gap / 2)
+            });
         }
         var top = kit.Rule();
         top.VerticalAlignment = VerticalAlignment.Top;
         var page = new Grid { Background = Paint.Brush(colors.Paper), Children = { cells, top } };
-
-        Content = new WindowFrame(kit.Theme, new StackPanel { Children = { titleBar, tabs, page } });
+        DockPanel.SetDock(titleBar, Dock.Top);
+        DockPanel.SetDock(tabs, Dock.Top);
+        Content = new WindowFrame(kit.Theme, new DockPanel { Children = { titleBar, tabs, page } });
     }
 }

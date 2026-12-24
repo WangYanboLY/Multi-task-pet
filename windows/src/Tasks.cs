@@ -60,9 +60,9 @@ sealed class TaskStore
     public IReadOnlyList<AgentTask> Tasks { get; private set; } = [];
     public string Message { get; private set; } = "正在读取任务…";
     public bool HasSnapshot { get; private set; }
-    DateTimeOffset? generatedAt;
+    public DateTimeOffset? GeneratedAt { get; private set; }
 
-    public bool IsStale => HasSnapshot && (generatedAt is not { } made || (DateTimeOffset.Now - made).Duration() > TimeSpan.FromSeconds(15));
+    public bool IsStale => HasSnapshot && (GeneratedAt is not { } made || (DateTimeOffset.Now - made).Duration() > TimeSpan.FromSeconds(15));
 
     public void Reload()
     {
@@ -70,7 +70,7 @@ sealed class TaskStore
         {
             var snapshot = Storage.Read<TaskSnapshot>(path);
             HasSnapshot = snapshot != null;
-            generatedAt = Times.Parse(snapshot?.GeneratedAt);
+            GeneratedAt = Times.Parse(snapshot?.GeneratedAt);
             Tasks = snapshot?.Tasks ?? [];
             Message = Tasks.Count > 0 ? "" : HasSnapshot ? "目前没有观察到任务。" : "等待任务数据。";
         }

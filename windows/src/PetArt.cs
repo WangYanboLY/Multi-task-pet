@@ -15,8 +15,10 @@ static class PetArt
 {
     /// <summary>A change of pixel pet spreads over this many steps, a few scattered pixels at a time.</summary>
     public const int MorphSteps = 9;
-    static readonly Color Edge = Color.FromRgb(0xF6, 0xF1, 0xE3), Ink = Color.FromRgb(0x1C, 0x1B, 0x17);
+    public static readonly Color Edge = Paint.Hex(0xF6F1E3);
+    static readonly Color Ink = Paint.Hex(0x1C1B17);
     static readonly int[] MorphOrder = MakeOrder();
+    static readonly (double X, double Y, double Unit)[] DreamSpots = [(1, 28, 1), (6, 16, 1.5), (12, 1, 2)];
 
     /// <summary>The size of one pixel of a pixel pet: always whole device pixels, so no row looks thicker than another.</summary>
     public static double Cell(double scale, double density) => Math.Max(1, Math.Round(3.5 * scale * density, MidpointRounding.AwayFromZero)) / density;
@@ -25,14 +27,16 @@ static class PetArt
         ? new Size(PixelPet.Columns * Cell(scale, density) + 6 * scale, PixelPet.Rows * Cell(scale, density) + 9.5 * scale)
         : new Size(120 * scale, 90 * scale);
 
-    public static void Draw(DrawingContext dc, Pet pet, Pose pose, double scale, double density, (PixelPet From, int Step)? morph = null)
+    public static void Draw(DrawingContext dc, Pet pet, Pose pose, double scale, double density, bool hasRim = false, (PixelPet From, int Step)? morph = null)
     {
         if (pet is PixelPet pixels) Blocks(dc, Posed(pixels, pose, morph), scale, density);
-        else if (pet is PicturePet pictures && pictures.For(pose) is { } picture)
+        else if (pet is PicturePet pictures && (hasRim ? pictures.RimmedFor(pose) : pictures.For(pose)) is { } picture)
         {
-            var fit = Math.Min(114 / picture.Width, 82 / picture.Height) * scale;
-            var size = new Size(picture.Width * fit, picture.Height * fit * (pose.Bent ? 0.97 : 1));
-            dc.DrawImage(picture, new Rect(new Point(56 * scale - size.Width / 2, 85 * scale - size.Height), size));
+            var rim = hasRim ? PicturePet.Rim : 0;
+            double width = picture.PixelWidth - 2 * rim, height = picture.PixelHeight - 2 * rim;
+            double fit = Math.Min(114 / width, 82 / height) * scale, squeeze = pose.Bent ? fit * 0.97 : fit;
+            dc.DrawImage(picture, new Rect(56 * scale - (width / 2 + rim) * fit, 85 * scale - (height + rim) * squeeze,
+                                           picture.PixelWidth * fit, picture.PixelHeight * squeeze));
         }
     }
 
@@ -92,12 +96,25 @@ static class PetArt
     }
 
     /// <summary>The little "z z z" of a sleeping pet, one more letter per frame.</summary>
-    public static void Dream(DrawingContext dc, int letters, double density)
+    public static void Dream(DrawingContext dc, Theme theme, int letters, double density)
     {
+        if (!theme.IsPixel)
+        {
+            foreach (var spot in DreamSpots.Take(letters))
+            {
+                void Letter(Color color, double dx, double dy)
+                {
+                    var text = Lettering.Format("z", color, true, spot.Unit * 8.5, density);
+                    dc.DrawText(text, new Point(spot.X + 4 + dx - text.Width / 2, spot.Y + 4 + dy - text.Height / 2));
+                }
+                foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) }) Letter(Edge, dx, dy);
+                Letter(theme.Colors.Ink, 0, 0);
+            }
+            return;
+        }
         string[] glyph = ["#####", "...#.", "..#..", ".#...", "#####"];
-        (double X, double Y, double Unit)[] spots = [(1, 28, 1), (6, 16, 1.5), (12, 1, 2)];
         foreach (var color in new[] { Edge, Ink })
-            foreach (var spot in spots.Take(letters))
+            foreach (var spot in DreamSpots.Take(letters))
             {
                 var unit = Paint.Snap(spot.Unit, density);
                 double left = Paint.Snap(spot.X + 1, density), top = Paint.Snap(spot.Y + 1, density);

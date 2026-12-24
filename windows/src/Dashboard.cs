@@ -15,11 +15,19 @@ sealed class Store
 {
     public readonly TaskStore Tasks = new();
     public readonly Handled Handled = new();
+    public readonly ReadAnswers Read = new();
     public readonly Thoughts Thoughts = new();
     public readonly Library Library = new();
     public readonly Look Look = new();
 
-    public Overview Overview => new(Tasks.Tasks, Handled);
+    public Overview Overview => new(Tasks.Tasks, Handled, Read);
+
+    /// <summary>Ticking or opening an answer marks it read; ticking anything else files it under 已处理.</summary>
+    public void Finish(IReadOnlyList<AgentTask> tasks)
+    {
+        if (tasks.All(task => task.Lane == Lanes.Key(Lane.Answers))) Read.Add(tasks);
+        else foreach (var task in tasks) Handled.Add(task);
+    }
 }
 
 /// <summary>The panel that opens beside the pet.</summary>
@@ -36,6 +44,7 @@ sealed class Dashboard : UserControl
     readonly TextBox search = new(), note = new();
     readonly ScrollViewer scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
     readonly Dictionary<string, bool> open = [];
+    readonly Confetti confetti = new();
     UIElement everyConversation = new Border();
     /// <summary>Null shows every conversation instead of one lane.</summary>
     Lane? lane = Lane.Running;
@@ -96,13 +105,13 @@ sealed class Dashboard : UserControl
 
     string Signature() => string.Join("\n",
         [.. store.Tasks.Tasks.Select(task => $"{task.Id}|{task.Lane}|{task.DisplayTitle}|{task.Reason}|{task.Project}|{task.UpdatedAt}|{task.Progress}|{task.Status}"),
-         store.Tasks.Message, store.Tasks.IsStale.ToString(), store.Handled.Items.Count.ToString(), store.Library.Version.ToString(), store.Look.Theme.Id, store.Look.Pet.Id]);
+         store.Tasks.Message, store.Tasks.IsStale.ToString(), store.Library.Version.ToString()]);
 
     /// <summary>Puts the whole panel in the current theme.</summary>
     public void Dress()
     {
         kit = new Kit(store.Look.Theme);
-        foreach (var part in new FrameworkElement[] { title, lanes, tabs, page, found, message, search, note })
+        foreach (var part in new FrameworkElement[] { title, lanes, tabs, page, found, message, search, note, confetti })
             if (part.Parent is Panel panel) panel.Children.Remove(part);
             else if (part.Parent is Decorator holder) holder.Child = null;
         everyConversation = EveryConversation();
@@ -124,7 +133,7 @@ sealed class Dashboard : UserControl
         Put(Edge(kit.Rule(), VerticalAlignment.Top), 3, 1);
         Put(Edge(kit.Rule(), VerticalAlignment.Bottom), 3, 1);
         Put(Composer(), 4);
-        Content = new WindowFrame(kit.Theme, layout);
+        Content = new Grid { Children = { new WindowFrame(kit.Theme, layout), confetti } };
         Fill();
     }
 
@@ -234,7 +243,7 @@ sealed class Dashboard : UserControl
             list.Add(all);
         }
         list.AddRange(items.Select(item => Card(item, one)));
-        list.AddRange(HandledSection());
+        if (one != Lane.Answers) list.AddRange(HandledSection());
         list.AddRange(ThoughtsSection());
         var column = Kit.Column(12, [.. list]);
         column.Margin = new Thickness(12, 14, 14, 14);
@@ -250,8 +259,7 @@ sealed class Dashboard : UserControl
             (kit.Text(Times.Compact(task.UpdatedAt), Colors.Muted), false));
         var title = kit.Text(task.DisplayTitle, Colors.Ink, true, limit: 2);
         title.Margin = new Thickness(0, 3, 0, 0);
-        var lines = Kit.Column(6, one != Lane.Running && task.Reason is { Length: > 0 } reason
-            ? [title, kit.Text(reason, Colors.Ink, limit: 2), details] : [title, details]);
+        var lines = Kit.Column(6, task.Reason is { Length: > 0 } reason ? [title, kit.Text(reason, Colors.Ink, limit: 3), details] : [title, details]);
         var arrow = kit.Icon(Icon.Open, link == null ? System.Windows.Media.Colors.Transparent : Colors.Muted);
         (arrow.VerticalAlignment, arrow.Margin) = (VerticalAlignment.Top, new Thickness(8, 6, 0, 0));
         var body = kit.Plain(Kit.Columns((lines, true), (arrow, false)), task.DisplayTitle, link == null ? null : () => Open(link, task));
@@ -442,10 +450,14 @@ sealed class Dashboard : UserControl
             return;
         }
         // Looking at an answer is what the yellow circle was asking for.
-        if (task?.Lane == Lanes.Key(Lane.Answers)) Tick([task]);
+        if (task?.Lane == Lanes.Key(Lane.Answers)) Try("没有存下来", () => store.Finish([task]));
     }
 
-    void Tick(IReadOnlyList<AgentTask> tasks) => Try("没有存下来", () => store.Handled.Add(tasks));
+    void Tick(IReadOnlyList<AgentTask> tasks)
+    {
+        confetti.Throw(kit.Theme, Mouse.GetPosition(this));
+        Try("没有存下来", () => store.Finish(tasks));
+    }
 
     void Try(string failure, Action action)
     {

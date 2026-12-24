@@ -1,6 +1,7 @@
 """Fills a pretend user folder with made-up conversations, laid out as Codex and Claude do on Windows.
 
 Usage: demo.py <user folder> <id of a process that stays open>
+       demo.py <user folder> finish      lets the first running conversation come to an end
 """
 
 import datetime as dt
@@ -11,7 +12,7 @@ import sys
 import time
 import uuid
 
-USER, PID = Path(sys.argv[1]), int(sys.argv[2])
+USER = Path(sys.argv[1])
 NOW = int(time.time() * 1000)
 MINUTE = 60_000
 
@@ -94,7 +95,7 @@ def claude():
         write(records / (local + ".json"), record)
         if live:
             write(USER / ".claude/sessions" / "{}.json".format(4_000 + number), {
-                "pid": PID, "sessionId": session, "cwd": cwd, "status": live, "statusUpdatedAt": when, "waitingFor": waiting,
+                "pid": int(sys.argv[2]), "sessionId": session, "cwd": cwd, "status": live, "statusUpdatedAt": when, "waitingFor": waiting,
                 "entrypoint": "claude-desktop", "hostSessionId": local})
     terminal = identifier("terminal")
     transcript = USER / ".claude/projects/C--Users-demo-code-tools" / (terminal + ".jsonl")
@@ -116,6 +117,20 @@ def pet():
         ("web:chatgpt:" + identifier("fourier"), "ChatGPT", "解释一下傅里叶变换", "https://chatgpt.com/c/" + identifier("fourier")))})
 
 
-codex()
-claude()
-pet()
+def finish():
+    live = USER / ".claude/sessions/4000.json"
+    session = json.loads(live.read_text(encoding="utf-8"))
+    record_path = next(USER.glob("AppData/Local/Claude-Data/*/claude-code-sessions/*/*/{}.json".format(session["hostSessionId"])))
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    record.update(lastActivityAt=NOW, lastTurnEdgeAt=NOW, lastAssistantUuid=identifier("finished"))
+    write(record_path, record)
+    session.update(status="idle", statusUpdatedAt=NOW)
+    write(live, session)
+
+
+if sys.argv[2] == "finish":
+    finish()
+else:
+    codex()
+    claude()
+    pet()

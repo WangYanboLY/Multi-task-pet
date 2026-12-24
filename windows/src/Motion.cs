@@ -12,7 +12,7 @@ readonly record struct Pose
     public bool Bent { get; init; }
     public bool EyesClosed { get; init; }
     public bool Asleep { get; init; }
-    /// <summary>Pleased about something, such as a new answer.</summary>
+    /// <summary>Stays on for a moment after a hop has landed.</summary>
     public bool Happy { get; init; }
     /// <summary>Steps above the ground during a hop.</summary>
     public int Lift { get; init; }
@@ -26,12 +26,12 @@ readonly record struct Pose
 /// </summary>
 sealed class Motion
 {
-    const int TicksUntilSleep = 200;
+    const int TicksUntilSleep = 200, TicksHappy = 12;
     static readonly int[] Hop = [1, 3, 4, 4, 3, 1, 0];
 
     readonly Random random = new();
     readonly Queue<int> jumps = new();
-    int tick, nextBlink = 20, lastAwake, happyUntil;
+    int tick, nextBlink = 20, lastAwake, landed = -TicksHappy;
     bool isWorking;
 
     public Motion()
@@ -62,17 +62,17 @@ sealed class Motion
         lastAwake = tick;
         if (!IsMoving || jumps.Count > 0) return;
         foreach (var step in Enumerable.Repeat(Hop, times).SelectMany(steps => steps)) jumps.Enqueue(step);
-        happyUntil = tick + jumps.Count + 8 * times;
     }
 
     void Advance()
     {
         tick++;
-        var next = new Pose { Happy = tick < happyUntil };
+        var next = new Pose();
         if (jumps.Count > 0)
         {
             var lift = jumps.Dequeue();
             next = next with { Lift = lift, Bent = lift == 0 };
+            landed = tick;
         }
         else
         {
@@ -81,6 +81,7 @@ sealed class Motion
             next = next with { Asleep = asleep, Bent = tick / breath % 2 == 1, Dream = asleep ? tick / 7 % 4 : 0, EyesClosed = !asleep && tick >= nextBlink };
             if (next.EyesClosed && tick > nextBlink) nextBlink = tick + random.Next(25, 61);
         }
+        next = next with { Happy = tick - landed < TicksHappy };
         if (next == Pose) return;
         Pose = next;
         Changed?.Invoke();
