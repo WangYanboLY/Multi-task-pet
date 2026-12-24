@@ -111,7 +111,7 @@ static class Live
         Press("进行中 3");
         Press("GPT 1");
         Press("把登录页改成两栏布局");
-        Check(Wait(() => File.Exists(opened) && File.ReadAllText(opened).StartsWith("codex://threads/"), 8), "clicking a conversation opens it by its link");
+        Check(Wait(() => ReadWhenReady(opened).StartsWith("codex://threads/"), 8), "clicking a conversation opens it by its link");
 
         // Ticking and writing.
         PointAtPet();
@@ -127,7 +127,7 @@ static class Live
         Picture("4-note");
         Forms.SendKeys.SendWait("{ENTER}");
         var thoughts = Storage.PathOf("thoughts.jsonl");
-        Check(Wait(() => File.ReadAllText(thoughts).Contains("在 Windows 上记一笔"), 3), "a note is typed and saved");
+        Check(Wait(() => ReadWhenReady(thoughts).Contains("在 Windows 上记一笔"), 3), "a note is typed and saved");
         Move(60, 60);
         Wait(() => Boxes().Count == 1, 5);
 
@@ -151,7 +151,7 @@ static class Live
         {
             var theme = option.Name;
             var key = option.Id;
-            var name = option.Pets.First(pet => pet.Id != option.Pets[0].Id).Name;
+            var name = option.Pets[Math.Min(1, option.Pets.Count - 1)].Name;
             PointAtPet();
             Thread.Sleep(300);
             Click(0x0008, 0x0010);
@@ -260,6 +260,15 @@ static class Live
     {
         Console.WriteLine($"{(passed ? "ok  " : "FAIL")} {what}");
         if (!passed) failures++;
+    }
+
+    // A newly created file can still be locked by the process writing it.
+    // Let Wait poll again until the expected text is readable.
+    static string ReadWhenReady(string path)
+    {
+        try { return File.ReadAllText(path); }
+        catch (FileNotFoundException) { return ""; }
+        catch (IOException error) when ((error.HResult & 0xffff) == 32) { return ""; }
     }
 
     static bool Wait(Func<bool> condition, double seconds)
