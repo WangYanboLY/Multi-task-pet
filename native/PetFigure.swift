@@ -31,6 +31,8 @@ struct PetFigure: View {
     var scale: CGFloat = 1
     var pose = PetPose()
     var status: TaskIcon = .active
+    var animateAnswers = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -47,15 +49,51 @@ struct PetFigure: View {
                     .scaleEffect(x: 1, y: pose.bent ? 0.97 : 1, anchor: .bottom)
                     .offset(x: -1 * scale, y: 3 * scale)
             case .status(let icons):
-                Image(nsImage: icons[status])
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: 114 * scale, height: 82 * scale, alignment: .bottom)
-                    .offset(x: -1 * scale, y: 3 * scale)
+                Group {
+                    if animateAnswers, status == .answers, !reduceMotion, let animation = icons.answerAnimation {
+                        AnimatedAnswer(image: animation)
+                            .allowsHitTesting(false)
+                    } else {
+                        Image(nsImage: icons[status])
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                    }
+                }
+                .frame(width: 114 * scale, height: 82 * scale, alignment: .bottom)
+                .offset(x: -1 * scale, y: 3 * scale)
             }
         }
         .frame(width: 120 * scale, height: 90 * scale, alignment: .topLeading)
+    }
+}
+
+/// Let AppKit handle the GIF's individual frame delays and transparent disposal.
+private struct AnimatedAnswer: NSViewRepresentable {
+    let image: NSImage
+
+    func makeNSView(context: Context) -> NSImageView {
+        let view = NSImageView()
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.imageAlignment = .alignBottom
+        return view
+    }
+
+    func updateNSView(_ view: NSImageView, context: Context) {
+        guard view.image !== image else { return }
+        // Begin each new batch of unread replies at the start of the gesture.
+        (image.representations.first as? NSBitmapImageRep)?.setProperty(.currentFrame, withValue: 0)
+        view.image = image
+        view.animates = true
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSImageView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions(by: image.size)
+    }
+
+    static func dismantleNSView(_ view: NSImageView, coordinator: ()) {
+        view.animates = false
+        view.image = nil
     }
 }
 

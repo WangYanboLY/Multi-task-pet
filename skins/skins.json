@@ -31,7 +31,7 @@
     {
       "id": "nai", "name": "奶龙", "shape": "honey",
       "colors": {
-        "desk": "#FFE5A3", "paper": "#FFFBEC", "card": "#FFFEF8", "ink": "#633D2C", "muted": "#86654D",
+        "desk": "#FFDF83", "paper": "#FFFDF4", "card": "#FFFEF8", "ink": "#633D2C", "muted": "#86654D",
         "running": "#BDDFBA", "answers": "#FFD071", "attention": "#FF9D88", "laneInk": "#573425"
       },
       "pets": [

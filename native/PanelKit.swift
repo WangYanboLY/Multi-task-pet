@@ -272,7 +272,7 @@ struct PanelWindow<Content: View>: View {
                         PixelBox(steps: 4).fill(theme.colors.ink)
                     }
             } else {
-                let box = PanelBox(theme.style, .window), outline = theme.outline(.window)
+                let box = PanelBox(theme.style, .window, isNai: theme.id == "nai"), outline = theme.outline(.window)
                 content
                     .background(theme.colors.desk)
                     .clipShape(box)

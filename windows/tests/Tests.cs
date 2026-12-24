@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -134,6 +135,10 @@ static class Tests
             "only empty task counts show the quiet icon");
         Check(pet.Select(0, 1, 0) == pet.Answers && pet.Select(2, 5, 3) == pet.Answers,
             "unread answers take priority over work and attention");
+        var gif = Path.Combine(shipped, "family", "answers.gif");
+        Check(File.Exists(gif) && sources.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(gif))).Replace("-", "").ToLowerInvariant()),
+            "the laugh GIF ships with the app and matches its recorded source");
+        AnswerPlayback(pet);
 
         // Rules runs in a fresh AGENT_PET_HOME. Exercise startup and refresh with real saved preferences.
         var legacy = Path.Combine(Storage.PathOf("skins"), "奶龙");
@@ -156,6 +161,39 @@ static class Tests
         Check(Themes.All().Any(t => t.Id == previous && t.Pets.Count == 4), "a fourth local pet keeps the custom theme available");
         Directory.Delete(legacy, true);
         File.Delete(Storage.PathOf("look.json"));
+    }
+
+    static void AnswerPlayback(StatusPet pet)
+    {
+        var missing = new StatusPet(pet.Active, pet.Answers, pet.Quiet, Storage.PathOf("missing.gif"));
+        Check(missing.AnswerAnimation(1, true) == null && missing.Select(0, 1, 0) == pet.Answers,
+            "without a GIF the still answer icon remains available");
+        Check(pet.AnswerAnimation(0, true) == null && pet.AnswerAnimation(1, false) == null,
+            "no animation without unread answers or with Windows animation effects off");
+        if (pet.AnswerAnimation(1, true) is not { } animation)
+        {
+            Check(false, "the bundled answer GIF decodes");
+            return;
+        }
+        var keys = animation.KeyFrames.Cast<ObjectKeyFrame>().ToArray();
+        Check(animation.IsFrozen && animation == pet.AnswerAnimation(3, true) && animation.RepeatBehavior == RepeatBehavior.Forever
+            && animation.Duration == TimeSpan.FromMilliseconds(1140) && keys.All(key => key is DiscreteObjectKeyFrame)
+            && keys.Select(key => (int)key.KeyTime.TimeSpan.TotalMilliseconds).SequenceEqual(new[] { 0, 140, 290, 430, 570, 710, 860, 1000 }),
+            "unread answers keep the original eight frame delays on one repeating timeline");
+        var frames = keys.Select(key => (BitmapSource)key.Value).ToArray();
+        Check(frames.All(frame => frame.IsFrozen && frame.PixelWidth == 192 && frame.PixelHeight == 208),
+            "every patch stays on the full canvas independent of the still PNG viewport");
+        (int Top, int Opaque) Silhouette(BitmapSource frame)
+        {
+            var pixels = new int[frame.PixelWidth * frame.PixelHeight];
+            frame.CopyPixels(pixels, frame.PixelWidth * 4, 0);
+            return (Array.FindIndex(pixels, pixel => (pixel >> 24) != 0) / frame.PixelWidth,
+                pixels.Count(pixel => (pixel >> 24) != 0));
+        }
+        var shapes = frames.Select(Silhouette).ToArray();
+        Check(shapes.Select(shape => shape.Top).SequenceEqual(new[] { 7, 7, 12, 26, 13, 53, 71, 22 })
+            && shapes.Select(shape => shape.Opaque).SequenceEqual(new[] { 10417, 10365, 10752, 10557, 10396, 8848, 8191, 9323 }),
+            "the laugh visibly bends forward and clears the previous frame to transparent");
     }
 
     static void Draw(string folder)
@@ -181,6 +219,7 @@ static class Tests
         Check(images.Count == 3 && images.All(image => image.Source != null && image.Visibility == Visibility.Visible
             && image.ActualHeight > 0 && image.ToolTip == null && !string.IsNullOrEmpty(AutomationProperties.GetName(image))),
             "three task pictures have accessible names without captions or tooltips");
+        Check(images.Any(image => image.Source == ((StatusPet)tasks.Pets[0]).Answers), "the picker keeps the still answer preview");
         Check(picker.ActualHeight is > 250 and < 270, $"the task page is only as tall as its row, {picker.ActualHeight:0}");
 
         // Add only static artwork after drawing the default picker, then exercise the normal refresh path.
@@ -196,7 +235,21 @@ static class Tests
         Check(custom is { Name: "自选", Shape: Shape.Honey } && custom.Pets.Count == line.Pets.Count
             && custom.Pets.All(pet => pet is PicturePet picture && picture.For(new Pose()) != null),
             "a local picture theme uses the honey frame and loads every static pet");
-        if (custom != null) Render(custom, "custom");
+        if (custom != null)
+        {
+            var panel = new Rect(0, 0, 404, 552);
+            var paper = Shapes.Window(store.Look.Themes.Single(theme => theme.Id == "pencil"), panel);
+            Check(!paper.FillContains(new Point(21, 1.4)) && paper.FillContains(new Point(37, 1.4))
+                && !paper.FillContains(new Point(396, 544)) && paper.FillContains(new Point(390, 538)),
+                "the pencil page keeps its scalloped edge and folded corner");
+            var honey = Shapes.Window(custom, panel);
+            var nai = Shapes.Window(tasks, panel);
+            Check(honey.FillContains(new Point(100, 4)) && !nai.FillContains(new Point(100, 4))
+                && honey.FillContains(new Point(226, 4)) && nai.FillContains(new Point(226, 4))
+                && Shapes.Ornament(tasks, panel).Width > Shapes.Ornament(custom, panel).Width,
+                "the 奶龙 frame and ornament are distinct from a custom picture theme");
+            Render(custom, "custom");
+        }
 
         void Render(Theme theme, string key)
         {
@@ -228,7 +281,7 @@ static class Tests
         Rect Place(FrameworkElement part) => part.TransformToAncestor(view).TransformBounds(new Rect(part.RenderSize));
         var title = labels.OrderByDescending(label => label.ActualHeight).First(label => label.Text == "Agent Pet" || theme.Pets.Any(pet => pet.Name == label.Text));
         var frame = Parts(view).OfType<WindowFrame>().Single();
-        var ornament = Shapes.Ornament(theme.Shape, Paint.Inset(new Rect(0, 0, frame.ActualWidth - 6, frame.ActualHeight - 6), 4));
+        var ornament = Shapes.Ornament(theme, Paint.Inset(new Rect(0, 0, frame.ActualWidth - 6, frame.ActualHeight - 6), 4));
         var covered = !ornament.IsEmpty && ornament.IntersectsWith(Place(title));
         var cut = labels.Where(label => label.ActualWidth > 0 && label.ActualWidth < label.DesiredSize.Width - label.Margin.Left - label.Margin.Right - 0.5).Select(label => label.Text).ToList();
         if (covered) Console.WriteLine($"     title {Place(title)} under {ornament}");

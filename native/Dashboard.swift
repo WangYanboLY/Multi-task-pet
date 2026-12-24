@@ -97,7 +97,7 @@ struct DashboardView: View {
         }
         .buttonStyle(PanelButtonStyle())
         .padding(.leading, 12).padding(.trailing, 14)
-        .padding(.top, theme.style == .ink || theme.style == .honey ? 6 : 0)
+        .padding(.top, theme.titleInset)
         .frame(height: 46)
         .background(PanelTitleBar())
         .overlay(alignment: .bottom) { PanelRule() }

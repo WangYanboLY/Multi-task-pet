@@ -20,6 +20,7 @@ extension Overview {
 
 struct TaskIcons {
     let active, answers, quiet: NSImage
+    let answerAnimation: NSImage?
 
     init?(folder: URL, bounds: [String: [Int]]?) {
         func load(_ icon: TaskIcon) -> NSImage? {
@@ -41,6 +42,16 @@ struct TaskIcons {
         self.active = active
         self.answers = answers
         self.quiet = quiet
+
+        // The optional GIF has its own canvas. PNG bounds only apply to the stills.
+        let url = folder.appendingPathComponent("answers.gif")
+        if let image = NSImage(contentsOf: url),
+           let bitmap = image.representations.first as? NSBitmapImageRep,
+           let count = bitmap.value(forProperty: .frameCount) as? Int, count > 1 {
+            answerAnimation = image
+        } else {
+            answerAnimation = nil
+        }
     }
 
     subscript(icon: TaskIcon) -> NSImage {

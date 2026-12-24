@@ -1,10 +1,13 @@
 using System;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace AgentPet;
@@ -17,9 +20,12 @@ sealed class PetView : FrameworkElement
     const double Headroom = 32, CircleLift = 16;
     static readonly (Lane Lane, Point Center, double Diameter)[] Circles =
         [(Lane.Running, new(20.5, 22), 21), (Lane.Answers, new(51, 25.5), 29), (Lane.Attention, new(79, 14), 23)];
+    static readonly DependencyProperty AnswerFrameProperty = DependencyProperty.Register(
+        "AnswerFrame", typeof(BitmapSource), typeof(PetView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     readonly Store store;
     Motion? motion;
+    ObjectAnimationUsingKeyFrames? answerAnimation;
     Pet pet;
     (PixelPet From, int Step)? morph;
     int answers;
@@ -29,12 +35,24 @@ sealed class PetView : FrameworkElement
         this.store = store;
         pet = store.Look.Pet;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-        if (pet is not StatusPet) StartMotion();
-        store.Look.Changed += () =>
+        Loaded += (_, _) =>
         {
-            if (pet != store.Look.Pet) ChangeTo(store.Look.Pet);
-            InvalidateVisual();
+            store.Look.Changed += Refresh;
+            SystemParameters.StaticPropertyChanged += AnimationPreferenceChanged;
+            pet = store.Look.Pet;
+            if (pet is not StatusPet) StartMotion();
+            Refresh();
         };
+        Unloaded += (_, _) =>
+        {
+            store.Look.Changed -= Refresh;
+            SystemParameters.StaticPropertyChanged -= AnimationPreferenceChanged;
+            motion?.Stop();
+            motion = null;
+            morph = null;
+            Play(null);
+        };
+        IsVisibleChanged += (_, _) => UpdatePlayback();
         answers = store.Overview.Count(Lane.Answers);
         AutomationProperties.SetAutomationId(this, "pet");
         Refresh();
@@ -52,6 +70,7 @@ sealed class PetView : FrameworkElement
 
     public void Refresh()
     {
+        if (pet != store.Look.Pet) ChangeTo(store.Look.Pet);
         var overview = store.Overview;
         if (motion != null)
         {
@@ -59,11 +78,28 @@ sealed class PetView : FrameworkElement
             if (overview.Count(Lane.Answers) > answers) motion.Jump(2);
         }
         answers = overview.Count(Lane.Answers);
+        UpdatePlayback();
         AutomationProperties.SetName(this, "Agent Pet，" + string.Join("，", Lanes.All.Select(lane => $"{Lanes.Title(lane)} {overview.Count(lane)}")));
         InvalidateVisual();
     }
 
     public void Notice() => motion?.Jump();
+
+    void AnimationPreferenceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) UpdatePlayback();
+    }
+
+    void UpdatePlayback() => Play(IsLoaded && IsVisible && pet is StatusPet icons
+        ? icons.AnswerAnimation(answers, SystemParameters.ClientAreaAnimation) : null);
+
+    void Play(ObjectAnimationUsingKeyFrames? next)
+    {
+        // Refreshes with more unread answers must not restart the loop.
+        if (answerAnimation == next) return;
+        answerAnimation = next;
+        BeginAnimation(AnswerFrameProperty, next);
+    }
 
     Motion StartMotion()
     {
@@ -124,8 +160,7 @@ sealed class PetView : FrameworkElement
         dc.PushTransform(new TranslateTransform(0, Snap(Headroom)));
         if (pet is StatusPet icons)
         {
-            // One static task indicator. Nothing here depends on a clock or pointer.
-            var image = icons.Select(overview);
+            var image = GetValue(AnswerFrameProperty) as BitmapSource ?? icons.Select(overview);
             var fit = 1.14 * Math.Min(114.0 / image.PixelWidth, 82.0 / image.PixelHeight);
             var w = fit * image.PixelWidth;
             var h = fit * image.PixelHeight;

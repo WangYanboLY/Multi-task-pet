@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 
 namespace AgentPet;
@@ -39,12 +40,16 @@ abstract class Pet
     public string Id = "", Name = "";
 }
 
-/// <summary>Static task indicators selected only by the current lane counts.</summary>
-sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource quiet) : Pet
+/// <summary>Static icons for every surface, with an optional unread animation on the desktop.</summary>
+sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource quiet, string? answerGif = null) : Pet
 {
+    readonly Lazy<ObjectAnimationUsingKeyFrames?> animation = new(() => answerGif == null ? null : AnswerGif.Load(answerGif));
     public BitmapSource Active { get; } = active;
     public BitmapSource Answers { get; } = answers;
     public BitmapSource Quiet { get; } = quiet;
+
+    public ObjectAnimationUsingKeyFrames? AnswerAnimation(int unread, bool allowMotion) =>
+        unread > 0 && allowMotion ? animation.Value : null;
 
     public BitmapSource Select(Overview overview) =>
         Select(overview.Count(Lane.Running), overview.Count(Lane.Answers), overview.Count(Lane.Attention));
@@ -232,7 +237,8 @@ static class Themes
             var path = Path.Combine(folder, pet.Id);
             if (Icon(path, pet, "active") is not { } active || Icon(path, pet, "answers") is not { } answers
                 || Icon(path, pet, "quiet") is not { } quiet) return null;
-            return new StatusPet(active, answers, quiet) { Id = pet.Id, Name = pet.Name };
+            var gif = Path.GetFileName(folder) == "nai" && pet.Id == "family" ? Path.Combine(path, "answers.gif") : null;
+            return new StatusPet(active, answers, quiet, gif) { Id = pet.Id, Name = pet.Name };
         }
         return pet.Awake is { } awake
             ? new PixelPet { Id = pet.Id, Name = pet.Name, Awake = Blocks(awake), Asleep = Blocks(pet.Asleep ?? awake), Bend = pet.Bend }

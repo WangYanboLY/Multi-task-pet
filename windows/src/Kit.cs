@@ -21,6 +21,12 @@ sealed class Kit(Theme theme)
 {
     public Theme Theme => theme;
     public Palette Colors => theme.Colors;
+    public double TitleInset => theme.Id == "nai" ? 10 : theme.Shape switch
+    {
+        Shape.Pencil => 4,
+        Shape.Ink or Shape.Honey => 6,
+        _ => 0
+    };
 
     /// <summary>Window titles, small enough to keep clear of what hangs from the middle of the frame.</summary>
     public FrameworkElement Title(string text) => Text(text, Colors.Ink, true, theme.IsPixel ? 2 : 1.65, 1);
@@ -379,7 +385,7 @@ sealed class WindowFrame : Grid
         holder.SizeChanged += (_, _) =>
         {
             var inside = new Rect(holder.RenderSize);
-            holder.Clip = theme.IsPixel ? Shapes.StairsClip(inside, 2, Paint.Snap(2, Paint.Dpi(this))) : Shapes.Outline(theme.Shape, Role.Window, inside);
+            holder.Clip = theme.IsPixel ? Shapes.StairsClip(inside, 2, Paint.Snap(2, Paint.Dpi(this))) : Shapes.Window(theme, inside);
         };
         if (theme.IsPixel) Children.Add(new Backdrop(theme.Colors.Ink));
         Children.Add(holder);
@@ -412,7 +418,7 @@ sealed class WindowFrame : Grid
         {
             var window = new Rect(RenderSize);
             var border = Shapes.Border(theme, Role.Window, out var width);
-            dc.DrawGeometry(null, border, Shapes.Outline(theme.Shape, Role.Window, window, width / 2));
+            dc.DrawGeometry(null, border, Shapes.Window(theme, window, width / 2));
             Shapes.Trim(dc, theme, window);
         }
     }

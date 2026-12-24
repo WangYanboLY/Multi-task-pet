@@ -6,9 +6,11 @@ struct PanelBox: InsettableShape {
 
     let style: PanelTheme.Style
     let role: Role
+    private let isNai: Bool
     private var inset: CGFloat = 0
 
-    init(_ style: PanelTheme.Style, _ role: Role = .card) {
+    init(_ style: PanelTheme.Style, _ role: Role = .card, isNai: Bool = false) {
+        self.isNai = isNai
         self.style = style
         self.role = role
     }
@@ -39,9 +41,9 @@ struct PanelBox: InsettableShape {
             return Self.handDrawn(rect.insetBy(dx: -inset, dy: -inset), radius: hand.radius, sway: hand.sway,
                                   turns: hand.turns, inset: inset)
         case .pencil:
-            return role == .window ? Self.notebook(rect) : Self.rounded(rect, radius: size(0, 13, 10))
+            return role == .window ? Self.sketchbook(rect, inset: inset) : Self.rounded(rect, radius: size(0, 13, 10))
         case .honey:
-            if role == .window { return Self.storefront(rect, inset: inset) }
+            if role == .window { return isNai ? Self.dome(rect) : Self.storefront(rect, inset: inset) }
             return Self.rounded(rect, radius: size(0, 18, rect.height))
         case .jade:
             switch role {
@@ -126,19 +128,55 @@ struct PanelBox: InsettableShape {
         }
     }
 
-    private static func notebook(_ r: CGRect) -> Path {
-        let radius = min(13, min(r.width, r.height) / 3)
-        let fold = min(14, min(r.width, r.height) / 3)
+    /// A die-cut sheet with a scalloped edge and one turned-up corner.
+    private static func sketchbook(_ r: CGRect, inset: CGFloat) -> Path {
+        let w = r.width, h = r.height
+        guard w >= 120, h >= 100 else { return rounded(r, radius: 8) }
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x, y: r.minY + y) }
+        let fold = 19 - 0.58 * inset
+        var path = Path()
+        func scallops(_ length: CGFloat, _ point: (CGFloat, CGFloat) -> CGPoint) {
+            let n = max(1, Int(((length + 2 * inset) / 32).rounded()))
+            let step = length / CGFloat(n)
+            for i in 0..<n {
+                let x = CGFloat(i) * step
+                path.addCurve(to: point(x + step, 2.6), control1: point(x + step * 0.24, -0.6),
+                              control2: point(x + step * 0.76, -0.6))
+            }
+        }
+        path.move(to: p(21, 2.6))
+        scallops(w - 42) { p(21 + $0, $1) }
+        path.addCurve(to: p(w - 2.6, 21), control1: p(w - 7, 0), control2: p(w, 7))
+        scallops(h - 42) { p(w - $1, 21 + $0) }
+        path.addLine(to: p(w - 2.6, h - fold))
+        path.addLine(to: p(w - fold, h - 2.6))
+        path.addLine(to: p(w - 21, h - 2.6))
+        scallops(w - 42) { p(w - 21 - $0, h - $1) }
+        path.addCurve(to: p(2.6, h - 21), control1: p(7, h), control2: p(0, h - 7))
+        scallops(h - 42) { p($1, h - 21 - $0) }
+        path.addCurve(to: p(21, 2.6), control1: p(0, 7), control2: p(7, 0))
+        path.closeSubpath()
+        return path
+    }
+
+    /// The crest and the soft corners are part of the window silhouette.
+    private static func dome(_ r: CGRect) -> Path {
+        let w = r.width, h = r.height, c = w * 0.56
+        guard w >= 240, h >= 110 else { return rounded(r, radius: 15) }
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x, y: r.minY + y) }
         return Path { path in
-            path.move(to: CGPoint(x: r.minX + radius, y: r.minY))
-            path.addLine(to: CGPoint(x: r.maxX - radius, y: r.minY))
-            path.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + radius), control: CGPoint(x: r.maxX, y: r.minY))
-            path.addLine(to: CGPoint(x: r.maxX, y: r.maxY - fold))
-            path.addLine(to: CGPoint(x: r.maxX - fold, y: r.maxY))
-            path.addLine(to: CGPoint(x: r.minX + radius, y: r.maxY))
-            path.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - radius), control: CGPoint(x: r.minX, y: r.maxY))
-            path.addLine(to: CGPoint(x: r.minX, y: r.minY + radius))
-            path.addQuadCurve(to: CGPoint(x: r.minX + radius, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
+            path.move(to: p(44, 8))
+            path.addLine(to: p(c - 58, 8))
+            path.addCurve(to: p(c, 0), control1: p(c - 30, 8), control2: p(c - 32, 0))
+            path.addCurve(to: p(c + 58, 8), control1: p(c + 32, 0), control2: p(c + 30, 8))
+            path.addLine(to: p(w - 44, 8))
+            path.addCurve(to: p(w, 52), control1: p(w - 10, 8), control2: p(w, 20))
+            path.addQuadCurve(to: p(w - 2, h - 50), control: p(w - 4, h * 0.52))
+            path.addCurve(to: p(w - 56, h - 2), control1: p(w - 1, h - 14), control2: p(w - 19, h - 2))
+            path.addQuadCurve(to: p(56, h - 2), control: p(w * 0.5, h + 2))
+            path.addCurve(to: p(2, h - 50), control1: p(19, h - 2), control2: p(1, h - 14))
+            path.addQuadCurve(to: p(0, 52), control: p(4, h * 0.52))
+            path.addCurve(to: p(44, 8), control1: p(0, 20), control2: p(10, 8))
             path.closeSubpath()
         }
     }
@@ -204,6 +242,12 @@ struct PanelBox: InsettableShape {
 }
 
 extension PanelTheme {
+    var titleInset: CGFloat {
+        if id == "nai" { return 10 }
+        if style == .pencil { return 4 }
+        return style == .ink || style == .honey ? 6 : 0
+    }
+
     func outline(_ role: PanelBox.Role) -> (color: Color, width: CGFloat) {
         switch style {
         case .pixel: return (colors.ink, role == .window ? 2.4 : 1.6)
@@ -224,8 +268,11 @@ struct PanelTrim: View {
         switch theme.style {
         case .pixel: EmptyView()
         case .ink: Canvas { context, size in cat(&context, size) }
-        case .pencil: Canvas { context, size in notebook(&context, size) }
-        case .honey: Canvas { context, size in storefront(&context, size) }
+        case .pencil: Canvas { context, size in sketchbook(&context, size) }
+        case .honey:
+            Canvas { context, size in
+                if theme.id == "nai" { dome(&context, size) } else { storefront(&context, size) }
+            }
         case .jade:
             ZStack(alignment: .top) {
                 PanelBox(.jade, .window).inset(by: 4.5).stroke(Color(hex: 0xD9BE7A), lineWidth: 0.9)
@@ -266,42 +313,80 @@ struct PanelTrim: View {
         draw.stroke(strokes, with: .color(ink), style: StrokeStyle(lineWidth: 1.65, lineCap: .round))
     }
 
-    private func notebook(_ draw: inout GraphicsContext, _ size: CGSize) {
-        let mint = Color(hex: 0x557F73)
-        var binding = Path()
-        binding.move(to: CGPoint(x: 4.5, y: 14))
-        binding.addLine(to: CGPoint(x: 4.5, y: size.height - 14))
-        draw.stroke(binding, with: .color(mint.opacity(0.42)), lineWidth: 0.9)
-        let count = max(2, Int(size.height / 30))
-        for i in 0..<count {
-            let y = 20 + CGFloat(i) * (size.height - 40) / CGFloat(count - 1)
-            draw.dot(CGPoint(x: 6, y: y), 2.8, 2.8, mint)
-            let ring = Path(roundedRect: CGRect(x: -2.2, y: y - 1.55, width: 9.7, height: 3.1), cornerRadius: 1.55)
-            draw.fill(ring, with: .color(Color(hex: 0xFFF3D7)))
-            draw.stroke(ring, with: .color(Color(hex: 0x94785C)), lineWidth: 0.95)
-        }
+    private func sketchbook(_ draw: inout GraphicsContext, _ size: CGSize) {
+        let w = size.width, h = size.height, mint = Color(hex: 0x557F73)
+        let seam = Path(roundedRect: CGRect(x: 6.5, y: 6.5, width: w - 13, height: h - 13), cornerRadius: 17)
+        draw.stroke(seam, with: .color(mint.opacity(0.42)),
+                    style: StrokeStyle(lineWidth: 0.95, lineCap: .round, dash: [3, 4.5]))
         var fold = Path()
-        fold.addLines([CGPoint(x: size.width - 14, y: size.height - 1),
-                       CGPoint(x: size.width - 14, y: size.height - 14),
-                       CGPoint(x: size.width - 1, y: size.height - 14)])
-        draw.fill(fold, with: .color(Color(hex: 0xB0D6C2)))
-        draw.stroke(fold, with: .color(mint), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        fold.move(to: CGPoint(x: w - 19, y: h - 3.2))
+        fold.addQuadCurve(to: CGPoint(x: w - 3.2, y: h - 19), control: CGPoint(x: w - 23, y: h - 23))
+        fold.closeSubpath()
+        draw.fill(fold, with: .color(Color(hex: 0xBDE3D2)))
+        draw.stroke(fold, with: .color(mint), style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
 
-        draw.translateBy(x: size.width * 0.57, y: 0)
-        var vine = Path()
-        vine.move(to: CGPoint(x: -22, y: 35))
-        vine.addQuadCurve(to: CGPoint(x: 10, y: 18), control: CGPoint(x: -1, y: 33))
-        draw.stroke(vine, with: .color(mint), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-        draw.leaf(at: CGPoint(x: -15, y: 27), degrees: 51, color: Color(hex: 0x78AC87))
-        draw.leaf(at: CGPoint(x: 2, y: 31), degrees: 8, color: Color(hex: 0x75AC79))
-        draw.dot(CGPoint(x: -29, y: 22), 1.9, 1.9, .white)
-        draw.dot(CGPoint(x: 28, y: 26), 2.4, 2.4, Color(hex: 0xE9B763))
-        draw.translateBy(x: 10, y: 17)
-        for _ in 0..<7 {
-            draw.dot(CGPoint(x: 0, y: -6.8), 3.5, 5.1, Color(hex: 0xFFFEF6))
-            draw.rotate(by: .degrees(360.0 / 7.0))
+        // A single pencil stroke, from the loop to the sharpened tip.
+        draw.translateBy(x: w * 0.56, y: 0)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        let coral = Color(hex: 0xEA776E), ink = Color(hex: 0x704F43)
+        var heart = Path()
+        heart.move(to: p(-40, 33))
+        heart.addCurve(to: p(-21, 34), control1: p(-31, 29), control2: p(-28, 39))
+        heart.addCurve(to: p(-17, 18), control1: p(-1, 19), control2: p(-11, 8))
+        heart.addCurve(to: p(-22, 34), control1: p(-28, 7), control2: p(-36, 22))
+        heart.addCurve(to: p(2, 31), control1: p(-14, 41), control2: p(-9, 28))
+        draw.stroke(heart, with: .color(coral), style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+        draw.dot(p(-38, 21), 2.2, 2.2, Color(hex: 0xF5BD55))
+        draw.dot(p(-1, 15), 1.6, 1.6, .white)
+        draw.translateBy(x: 2, y: 31)
+        draw.rotate(by: .degrees(-29))
+        var pencil = Path()
+        pencil.addLines([p(0, 0), p(10, -4.7), p(36, -4.7)])
+        pencil.addQuadCurve(to: p(36, 4.7), control: p(42, 0))
+        pencil.addLine(to: p(10, 4.7))
+        pencil.closeSubpath()
+        draw.fill(pencil, with: .color(Color(hex: 0xFFDFAB)))
+        var paint = Path()
+        paint.addLines([p(10, -4.7), p(33, -4.7), p(33, 4.7), p(10, 4.7), p(12, 0)])
+        paint.closeSubpath()
+        paint.addLines([p(0, 0), p(5, -2.4), p(5, 2.4)])
+        draw.fill(paint, with: .color(Color(hex: 0xFF9383)))
+        draw.fill(Path(roundedRect: CGRect(x: 13, y: -3, width: 17, height: 2), cornerRadius: 1), with: .color(Color(hex: 0xFFD6B8)))
+        draw.stroke(pencil, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+    }
+
+    private func dome(_ draw: inout GraphicsContext, _ size: CGSize) {
+        var rim = draw
+        rim.clip(to: Path(CGRect(x: 0, y: 60, width: size.width, height: size.height)))
+        let box = PanelBox(.honey, .window, isNai: true).inset(by: 4)
+        rim.stroke(box.path(in: CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0xF7C467)), lineWidth: 3.2)
+        draw.translateBy(x: size.width * 0.56, y: 0)
+        let ink = theme.colors.ink
+        var ledge = Path()
+        ledge.move(to: CGPoint(x: -42, y: 37))
+        ledge.addQuadCurve(to: CGPoint(x: 42, y: 37), control: CGPoint(x: 0, y: 33))
+        draw.stroke(ledge, with: .color(ink.opacity(0.56)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+        for side: CGFloat in [-1, 1] {
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: side * x, y: y) }
+            draw.dot(p(13, 19), 5.1, 5.8, ink)
+            draw.dot(p(13, 19), 4.3, 5, Color(hex: 0x81B65B))
+            draw.dot(p(12.7, 19), 2.95, 3.7, Color(hex: 0x282B1F))
+            draw.dot(CGPoint(x: side * 12.7 - 1, y: 17.4), 1.25, 1.25, .white)
+            draw.dot(p(23, 25), 4.6, 2.1, Color(hex: 0xFFA073))
+            draw.dot(p(27, 35), 8.7, 6.7, ink)
+            draw.dot(p(27, 35), 7.2, 5.2, Color(hex: 0xFFCF54))
+            draw.dot(p(27, 33), 4.4, 1.6, Color(hex: 0xFFE894))
+            var toes = Path()
+            for x: CGFloat in [25, 29] {
+                toes.move(to: p(x, 40))
+                toes.addLine(to: p(x, 37.6))
+            }
+            draw.stroke(toes, with: .color(ink), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
         }
-        draw.dot(.zero, 4.1, 4.1, Color(hex: 0xF4B94F))
+        var smile = Path()
+        smile.move(to: CGPoint(x: -4.7, y: 25))
+        smile.addQuadCurve(to: CGPoint(x: 4.7, y: 25), control: CGPoint(x: 0, y: 28.8))
+        draw.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
     }
 
     private func storefront(_ draw: inout GraphicsContext, _ size: CGSize) {

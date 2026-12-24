@@ -42,7 +42,7 @@ open "$HOME/Applications/Agent Pet.app"
 
 ### 奶龙任务图
 
-奶龙主题只有一只桌宠。三张静态图片随任务计数切换，两端规则相同，鼠标悬停不改变图片。
+奶龙主题只有一只桌宠。收到新回答时，桌面上的奶蛙会捧腹大笑，读完就停。选宠页保持静态。开启「减少动态效果」或关闭 Windows 动画效果时，桌面也会显示静图。
 
 | 任务状态 | 显示图片 |
 | --- | --- |
@@ -50,13 +50,13 @@ open "$HOME/Applications/Agent Pet.app"
 | 没有新回答，有进行中或待处理的任务 | 原版奶龙 |
 | 三项计数都为零 | 绿眼小嘴的奶蛋 |
 
-三张图片随 Mac 和 Windows 版一起提供，右键选择「奶龙」就能用，不用另外下载，也不联网。图片来自文末致谢里的独立项目，来源和校验值记在 `skins/nai/sources.json`，权利说明见 `skins/nai/NOTICE.txt`。
+三张静图和一张 GIF 随 Mac 和 Windows 版一起提供，右键选择「奶龙」就能用，不用另外下载，也不联网。图片来自文末致谢里的独立项目，来源和校验值记在 `skins/nai/sources.json`，权利说明见 `skins/nai/NOTICE.txt`。
 
 旧的「奶龙」自定义主题如果只含「原版奶龙」「哈哈大笑的奶龙」「奶蛋」三个目录，会自动合并为这一项，原文件保留。其他自选图片照常显示。
 
 ### 其他图片主题
 
-线条主题的窗口有猫耳和胡须，选中宠物时会出现薄荷色贴纸。简笔彩铅主题像一本有雏菊和装订环的手账。自己添加的图片主题会用奶油黄的小店窗框，选中宠物时会出现饼干形的底纹。
+线条主题的窗口有猫耳和胡须，选中宠物时会出现薄荷色贴纸。简笔彩铅的画纸有波浪边和小折角，顶上一支彩铅画了颗心。奶龙从奶黄色的圆弧框上探出头。自己添加的图片主题会用奶油黄的小店窗框，选中宠物时会出现饼干形的底纹。
 
 要用自己的图片做主题，把透明底 PNG 放进 `~/.agent-pet/skins/<主题>/<桌宠>/`，每只至少一张 `idle.png`，可选 `blink.png`、`sleep.png`、`hop.png`，脚贴图片底边。放好后右键打开面板就能看到。
 
@@ -134,10 +134,11 @@ Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变
 
 ## 致谢
 
-感谢三张静态任务图的来源项目，图片按原样随应用附带。图片和角色的权利归各自权利人所有，本项目的 MIT 许可仅适用于项目代码，不为这些图片授权。本项目与相关权利人及 OpenAI 无隶属或赞助关系。请查阅[上游的素材使用说明](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/ASSET-USAGE.md)。
+感谢下列项目提供的静图和动图，素材按原样随应用附带。图片和角色的权利归各自权利人所有，本项目的 MIT 许可仅适用于项目代码，不为这些图片授权。本项目与相关权利人及 OpenAI 无隶属或赞助关系。请查阅[上游的素材使用说明](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/ASSET-USAGE.md)。
 
 - [奶龙站姿 · Forktomorrow/nailong-image-transform-skill](https://github.com/Forktomorrow/nailong-image-transform-skill/blob/90b31c7cec22a13646db5044931467c62046cfd2/docs/assets/nailong-ui/stand.png)
-- [捧腹奶蛙 · Tomorins/nailong-codex-pet](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png)
+- [捧腹大笑动图 · lyhkevin/Codex_pet_naiwa](https://github.com/lyhkevin/Codex_pet_naiwa/blob/aa6dc78ab2c623d28274b232101cc1270e928204/gifs/extras/belly-laugh-full.gif)
+- [捧腹奶蛙静图 · Tomorins/nailong-codex-pet](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png)
 - [绿眼奶蛋 · PytaT5x/nailong_pictures](https://github.com/PytaT5x/nailong_pictures/blob/5d79f482e1f16ea039eed3604b86efeec43e9098/assets/%E5%A5%B6%E8%9B%8B/%E5%9B%BE%E7%89%87/%E6%8A%A0%E5%9B%BE%E7%89%88.png)
 
 也感谢这些社区桌宠项目。

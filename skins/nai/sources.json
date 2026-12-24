@@ -10,5 +10,9 @@
   "quiet": {
     "url": "https://raw.githubusercontent.com/PytaT5x/nailong_pictures/5d79f482e1f16ea039eed3604b86efeec43e9098/assets/%E5%A5%B6%E8%9B%8B/%E5%9B%BE%E7%89%87/%E6%8A%A0%E5%9B%BE%E7%89%88.png",
     "sha256": "7aefeebe627f7c5b6b216df5fbf19f49642912e68950b0abcf76b6a655e36d67"
+  },
+  "bellyLaugh": {
+    "url": "https://github.com/lyhkevin/Codex_pet_naiwa/blob/aa6dc78ab2c623d28274b232101cc1270e928204/gifs/extras/belly-laugh-full.gif",
+    "sha256": "8ab9b69d4f7b393ca7a5458fd74e9252b2eab1e99c68afb4458c2b3361da07a9"
   }
 }

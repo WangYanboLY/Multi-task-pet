@@ -37,7 +37,7 @@ sealed class LookPicker : UserControl
         var quit = kit.IconButton(Icon.Power, "退出 Agent Pet", 26, () => QuitWanted?.Invoke());
         quit.VerticalAlignment = VerticalAlignment.Center;
         var title = Kit.Columns((name, false), (new Border(), true), (quit, false));
-        title.Margin = new Thickness(12, kit.Theme.Shape is Shape.Ink or Shape.Honey ? 6 : 0, 14, 0);
+        title.Margin = new Thickness(12, kit.TitleInset, 14, 0);
         var line = kit.Rule();
         line.VerticalAlignment = VerticalAlignment.Bottom;
         var titleBar = new Grid { Height = 46, Children = { new TitleStripes(kit.Theme), title, line } };
