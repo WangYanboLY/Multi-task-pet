@@ -1,12 +1,14 @@
 import AppKit
 import ApplicationServices
+import Combine
 import SwiftUI
 import UserNotifications
 
 private struct PetView: View {
-    static let size = NSSize(width: 124, height: 142)
-    /// Room above the count circles for a hop.
-    private static let headroom: CGFloat = 16
+    static let size = NSSize(width: 124, height: 158)
+    /// Room for a hop above the count circles, which float higher over the taller drawn pets.
+    private static let headroom: CGFloat = 32
+    private static let lift: CGFloat = 16
     private static let circles: [(lane: Lane, center: CGPoint, diameter: CGFloat)] = [
         (.running, CGPoint(x: 20.5, y: 22), 21),
         (.answers, CGPoint(x: 51, y: 25.5), 29),
@@ -26,22 +28,26 @@ private struct PetView: View {
         let overview = Overview(store: store, inbox: inbox, resolutions: resolutions)
         let pose = motion.pose
         let rise = CGFloat(pose.lift) * 3.5
+        let isPixel = look.theme.style == .pixel
         ZStack(alignment: .topLeading) {
             Color.clear
             Ellipse()
-                .fill(look.theme.style == .pixel ? Color(hex: 0x2637CB) : PetSkin.ink.opacity(0.22))
+                .fill(isPixel ? Color(hex: 0x2637CB) : look.theme.colors.ink.opacity(0.2))
                 .frame(width: 95 - rise * 2, height: 10.5)
                 .offset(x: 7 + rise, y: 113)
-            PetFigure(pet: look.pet, pose: pose)
-                .offset(x: -1, y: 32.5 - rise)
+            if isPixel {
+                PetFigure(pet: look.pet, pose: pose).offset(x: -1, y: 32.5 - rise)
+            } else {
+                PetFigure(pet: look.pet, scale: 1.14, pose: pose).stickerEdge().offset(x: -9.5, y: 20.6 - rise)
+            }
             ForEach(Self.circles, id: \.lane) { circle in
                 LaneBadge(lane: circle.lane, count: overview.count(circle.lane), theme: look.theme, diameter: circle.diameter)
                     .onHover { if $0 { onLane(circle.lane) } }
                     .position(circle.center)
             }
-            .offset(y: pose.lift > 0 ? -rise : (pose.bent ? 1 : 0))
+            .offset(y: (isPixel ? 0 : -Self.lift) + (pose.lift > 0 ? -rise : (pose.bent ? 1 : 0)))
             if pose.asleep {
-                PetDream(frame: pose.dream).offset(x: 94, y: 0)
+                PetDream(frame: pose.dream, theme: look.theme).offset(x: isPixel ? 94 : 88, y: isPixel ? 0 : 26)
             }
         }
         .offset(y: Self.headroom)
@@ -54,17 +60,19 @@ private struct PetView: View {
         .onAppear {
             answers = overview.count(.answers)
             motion.isWorking = overview.count(.running) > 0
-            motion.isHandDrawn = look.theme.style == .line
         }
-        .onChange(of: look.theme.id) { _ in motion.isHandDrawn = look.theme.style == .line }
         .onChange(of: overview.count(.running)) { motion.isWorking = $0 > 0 }
         .onChange(of: overview.count(.answers)) { count in
             if count > answers { motion.hop(times: 2) }
             answers = count
         }
-        .onChange(of: look.pet.id) { _ in motion.hop() }
+        .onChange(of: look.key) { _ in motion.hop() }
         .accessibilityLabel("Agent Pet，" + Lane.allCases.map { "\($0.title) \(overview.count($0))" }.joined(separator: "，"))
     }
+}
+
+private extension AgentTask {
+    var notificationText: String { [displayTitle, reason].compactMap { $0 }.joined(separator: "\n") }
 }
 
 private class HoverHostingView<Content: View>: NSHostingView<Content> {
@@ -129,7 +137,11 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
     private var outsideSince: Date?
     private var collectorProcess: Process?
     private var isQuitting = false
+    private var shadows: AnyCancellable?
     private var pendingNotificationTaskIDs: [String] = []
+    private let launchedAt = Date()
+    /// What the user has been told about, or nil until the first fresh snapshot.
+    private var announced: Set<String>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         notifier.prepare(onOpen: { [weak self] taskID in self?.openFromNotification(taskID) })
@@ -155,10 +167,8 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
             Timer.scheduledTimer(withTimeInterval: 90, repeats: false) { _ in NSApp.terminate(nil) }
             return
         }
-        store.onSnapshot = { [weak self] tasks, ignoredIDs in
-            self?.handleSnapshot(tasks, ignoredIDs: ignoredIDs)
-        }
-        if store.hasSnapshot { handleSnapshot(store.tasks, ignoredIDs: store.ignoredTaskIDs) }
+        store.onSnapshot = { [weak self] in self?.handleSnapshot($0) }
+        if store.hasSnapshot { handleSnapshot(store.tasks) }
         let petSize = PetView.size
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
         let petFrame = NSRect(x: screen.maxX - petSize.width - 28,
@@ -193,8 +203,15 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
         dashboardView.onEnter = { [weak self] in self?.outsideSince = nil }
         dashboardView.onExit = { [weak self] in self?.checkHoverSoon() }
         dashboardWindow.contentView = dashboardView
-        lookMenu = LookMenu(look: look, panel: makePanel(frame: NSRect(origin: .zero, size: LookPicker.size), shadow: false),
-                            onQuit: { NSApp.terminate(nil) })
+        let picker = makePanel(frame: NSRect(origin: .zero, size: LookPicker.size), shadow: false)
+        lookMenu = LookMenu(look: look, panel: picker, onQuit: { NSApp.terminate(nil) })
+        // The pixel windows draw a hard shadow of their own.
+        shadows = look.$theme.receive(on: DispatchQueue.main).sink { [weak self] theme in
+            for window in [self?.dashboardWindow, picker] {
+                window?.hasShadow = theme.style != .pixel
+                window?.invalidateShadow()
+            }
+        }
         startCollector()
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.checkHover() }
@@ -204,49 +221,28 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
         pending.forEach(openFromNotification)
     }
 
-    private func handleSnapshot(_ tasks: [AgentTask], ignoredIDs: [String]) {
-        var ignored = Set(ignoredIDs)
-        ignored.formUnion(tasks.filter { $0.id.hasPrefix("claude-agent:") }.map(\.id))
-        ignored.formUnion(inbox.unread.filter { $0.id.hasPrefix("claude-agent:") }.map(\.id))
-        ignored.formUnion(resolutions.resolved.filter { $0.id.hasPrefix("claude-agent:") }.map(\.id))
-        inbox.discard(ids: ignored)
-        resolutions.discard(ids: ignored)
-        let tasks = tasks.filter { !ignored.contains($0.id) }
-        let resolutionObservations = tasks.map { task in
-            TaskResolutionObservation(id: task.id, source: task.source, title: task.title,
-                                      status: task.status, revision: task.answerRevision)
+    private func handleSnapshot(_ tasks: [AgentTask]) {
+        resolutions.reconcile(tasks.map(TaskResolutionObservation.init))
+        let waiting = tasks.filter { $0.lane == .answers || $0.lane == .attention }
+        let events = Dictionary(waiting.map { ("\($0.id) \($0.revision) \($0.reason ?? "")", $0) }, uniquingKeysWith: { first, _ in first })
+        guard let known = announced else {
+            // Whatever is already there when the pet starts is not news.
+            if let generated = TimeText.date(store.generatedAt), generated > launchedAt { announced = Set(events.keys) }
+            return
         }
-        resolutions.reconcile(resolutionObservations)
-        let observations = tasks.map { task in
-            AnswerObservation(id: task.id, source: task.source, title: task.title,
-                              status: task.status, updatedAt: task.updatedAt,
-                              revision: task.answerRevision, url: task.url)
-        }
-        let arrivals = inbox.ingest(observations)
-        for entry in resolutions.resolved {
-            if inbox.unread.first(where: { $0.id == entry.id })?.revision == entry.revision {
-                inbox.markRead(id: entry.id)
-            }
-        }
-        for answer in arrivals {
-            notifier.notify(taskID: answer.id,
-                            source: SourceStyle.label(answer.source, id: answer.id),
-                            title: answer.title)
+        announced = known.union(events.keys)
+        for (event, task) in events where !known.contains(event) && !inbox.isRead(task) && !resolutions.isResolved(id: task.id) {
+            notifier.notify(taskID: task.id, source: SourceStyle.label(task.source, id: task.id), title: task.notificationText)
         }
     }
 
     private func openFromNotification(_ taskID: String) {
         let task = store.tasks.first { $0.id == taskID }
-        let answer = inbox.unread.first { $0.id == taskID }
-        let destination = task?.destination ?? answer.flatMap {
-            DestinationURL.forTask(id: $0.id, source: $0.source, raw: $0.url)
-        }
-        if let destination,
-           NSWorkspace.shared.open(destination) {
-            inbox.markRead(id: taskID)
+        if let task, let destination = task.destination, NSWorkspace.shared.open(destination) {
+            inbox.markRead([task])
             return
         }
-        route.show(.answers)
+        route.show(task?.lane ?? .answers)
         showDashboard()
     }
 
@@ -273,9 +269,8 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
                       let taskID = items.first(where: { $0.name == "taskID" })?.value,
                       let source = items.first(where: { $0.name == "source" })?.value,
                       let title = items.first(where: { $0.name == "title" })?.value,
-                      let unread = inbox.unread.first(where: { $0.id == taskID }),
-                      SourceStyle.normalized(SourceStyle.label(unread.source, id: unread.id)) == SourceStyle.normalized(source),
-                      unread.title == title else { continue }
+                      let task = store.tasks.first(where: { $0.id == taskID }),
+                      SourceStyle.label(task.source, id: task.id) == source, task.notificationText == title else { continue }
                 notifier.notifyFromHelperFailure(taskID: taskID, source: source, title: title)
             default:
                 continue

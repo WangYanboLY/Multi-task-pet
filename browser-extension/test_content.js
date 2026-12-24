@@ -16,7 +16,7 @@ function tabHarness(initialWorking, links = []) {
   const listeners = new Map();
   const sent = [];
   const libraries = [];
-  const page = { working: initialWorking };
+  const page = { working: initialWorking, focused: false };
 
   class Element {
     closest(selector) { return selector === 'button, [role="button"]' ? this : null; }
@@ -37,6 +37,8 @@ function tabHarness(initialWorking, links = []) {
     document: {
       title: "A task - ChatGPT",
       documentElement: {},
+      visibilityState: "visible",
+      hasFocus() { return page.focused; },
       querySelectorAll(selector) {
         if (selector.includes("main a[href]")) {
           return links.map(([href, text]) => ({ href, textContent: text, getAttribute: () => null }));
@@ -84,6 +86,7 @@ function tabHarness(initialWorking, links = []) {
     advance,
     mutate() { mutationCallback(); },
     heartbeat() { heartbeat(); },
+    focus() { page.focused = true; listeners.get("focus")(); },
     clickStop() { listeners.get("click")({ target: stopButton }); }
   };
 }
@@ -111,6 +114,15 @@ assert.match(firstRevision, /^[0-9]+$/);
 tab.heartbeat();
 assert.equal(latest(tab).answer_revision, firstRevision);
 
+// Looking at the page after the answer marks it as seen, until the next answer.
+assert.equal(latest(tab).answer_seen, false);
+tab.focus();
+tab.advance(2_000);
+assert.equal(latest(tab).answer_seen, true);
+tab.page.focused = false;
+tab.heartbeat();
+assert.equal(latest(tab).answer_seen, true);
+
 tab.page.working = true;
 tab.mutate();
 tab.advance(2_000);
@@ -121,6 +133,7 @@ tab.advance(2_000);
 tab.advance(2_000);
 const secondRevision = latest(tab).answer_revision;
 assert.notEqual(secondRevision, firstRevision);
+assert.equal(latest(tab).answer_seen, false);
 
 // A transient disappearance of the stop button must not announce completion.
 tab.page.working = true;

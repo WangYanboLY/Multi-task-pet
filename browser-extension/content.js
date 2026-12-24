@@ -23,6 +23,7 @@ if (!globalThis.__agentPetTabObserverV1) {
   let completionCandidateAt = 0;
   let completionTimer = null;
   let answerRevision = null;
+  let answerSeen = false;
   let lastRevisionAt = 0;
   let interruptedGeneration = false;
   let lastSignature = "";
@@ -97,6 +98,7 @@ if (!globalThis.__agentPetTabObserverV1) {
     lastStatus = "unknown";
     completionCandidateAt = 0;
     answerRevision = null;
+    answerSeen = false;
     lastRevisionAt = 0;
     interruptedGeneration = false;
     lastSignature = "";
@@ -120,6 +122,7 @@ if (!globalThis.__agentPetTabObserverV1) {
       // working→idle cycle can create a new one.
       lastRevisionAt = Math.max(observedAt, lastRevisionAt + 1);
       answerRevision = String(lastRevisionAt);
+      answerSeen = false;
       completionCandidateAt = 0;
       interruptedGeneration = false;
     } else if (status !== "idle") {
@@ -201,14 +204,17 @@ if (!globalThis.__agentPetTabObserverV1) {
     const observedAt = Date.now();
     const status = observedStatus();
     updateAnswerRevision(status, observedAt);
+    if (answerRevision && document.visibilityState === "visible" && document.hasFocus()) {
+      answerSeen = true;
+    }
     const event = {
       ...info,
       title: conversationTitle(info),
       status,
       observed_at: observedAt,
-      ...(answerRevision ? { answer_revision: answerRevision } : {})
+      ...(answerRevision ? { answer_revision: answerRevision, answer_seen: answerSeen } : {})
     };
-    const signature = JSON.stringify([event.url, event.title, event.status, event.answer_revision]);
+    const signature = JSON.stringify([event.url, event.title, event.status, event.answer_revision, event.answer_seen]);
     if (!force && signature === lastSignature && Date.now() - lastSentAt < HEARTBEAT_MS) {
       return;
     }
@@ -286,6 +292,8 @@ if (!globalThis.__agentPetTabObserverV1) {
   }, true);
   addEventListener("popstate", scheduleObserve);
   addEventListener("hashchange", scheduleObserve);
+  addEventListener("focus", scheduleObserve);
+  addEventListener("visibilitychange", scheduleObserve);
   addEventListener("pageshow", () => observe(true));
   setInterval(() => {
     observe(true);

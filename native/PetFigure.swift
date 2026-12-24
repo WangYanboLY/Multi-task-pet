@@ -9,14 +9,13 @@ struct PetPose: Equatable {
     var lift = 0
     /// Which "z" is rising while asleep.
     var dream = 0
-    /// Which hand-drawn take a line pet shows.
-    var take = 0
+    /// Stays on for a moment after the landing.
+    var happy = false
 }
 
 struct Pet: Identifiable {
     enum Art {
         case pixel(PetSkin)
-        case line(LinePet)
         case pictures(PetPictures)
     }
 
@@ -37,17 +36,6 @@ struct PetFigure: View {
             case .pixel(let skin):
                 MorphingPet(skin: skin, pixel: 3.5 * scale, edge: max(scale, 0.5), pose: pose)
                     .offset(x: 3 * scale, y: 3.5 * scale)
-            case .line(let drawn):
-                Canvas { context, _ in
-                    var context = context
-                    context.scaleBy(x: scale, y: scale)
-                    context.translateBy(x: 3, y: 3 + (pose.bent ? 3.3 : 0))
-                    context.scaleBy(x: 1, y: pose.bent ? 0.96 : 1)
-                    for pass in [LineBrush.Pass.edge, .paint] {
-                        var brush = LineBrush(context, pass, take: pose.take, eyesClosed: pose.eyesClosed || pose.asleep)
-                        drawn.draw(&brush)
-                    }
-                }
             case .pictures(let pictures):
                 Image(nsImage: pictures.image(for: pose))
                     .resizable()
@@ -59,57 +47,6 @@ struct PetFigure: View {
             }
         }
         .frame(width: 120 * scale, height: 90 * scale, alignment: .topLeading)
-    }
-}
-
-// MARK: Picture skins
-
-/// Transparent pictures of one pet, one per pose. Only `idle` is required.
-struct PetPictures {
-    let idle: NSImage
-    let blink: NSImage?
-    let sleep: NSImage?
-    let hop: NSImage?
-
-    init?(folder: URL) {
-        func picture(_ name: String) -> NSImage? { NSImage(contentsOf: folder.appendingPathComponent(name + ".png")) }
-        guard let idle = picture("idle") else { return nil }
-        self.idle = idle
-        blink = picture("blink")
-        sleep = picture("sleep")
-        hop = picture("hop")
-    }
-
-    func image(for pose: PetPose) -> NSImage {
-        if pose.asleep { return sleep ?? blink ?? idle }
-        if pose.lift > 0 { return hop ?? idle }
-        return pose.eyesClosed ? blink ?? idle : idle
-    }
-}
-
-/// Themes made of pictures: `~/.agent-pet/skins/<theme>/<pet>/idle.png`.
-enum PictureSkins {
-    static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".agent-pet/skins")
-
-    static func themes() -> [PanelTheme] {
-        subfolders(of: folder).compactMap { theme in
-            let pets = subfolders(of: theme).compactMap { pet in
-                PetPictures(folder: pet).map {
-                    Pet(id: theme.lastPathComponent + "/" + pet.lastPathComponent, name: pet.lastPathComponent, art: .pictures($0))
-                }
-            }
-            guard !pets.isEmpty else { return nil }
-            return PanelTheme(id: "pictures/" + theme.lastPathComponent, name: theme.lastPathComponent, style: .line,
-                              colors: PanelTheme.builtIn(.line), pets: Array(pets.prefix(9)))
-        }
-    }
-
-    private static func subfolders(of url: URL) -> [URL] {
-        let contents = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey],
-                                                                     options: .skipsHiddenFiles)) ?? []
-        return contents
-            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 }
 
@@ -140,15 +77,33 @@ struct LaneBadge: View {
     }
 }
 
+extension View {
+    /// A thin pale rim that keeps dark drawings visible on a dark desktop.
+    func stickerEdge() -> some View {
+        let rim = PixelPet.edgeColor
+        return shadow(color: rim, radius: 0, x: 1).shadow(color: rim, radius: 0, x: -1)
+            .shadow(color: rim, radius: 0, y: 1).shadow(color: rim, radius: 0, y: -1)
+    }
+}
+
 /// The little "z z z" of a sleeping pet, one more letter per frame.
 struct PetDream: View {
     let frame: Int
+    let theme: PanelTheme
     private static let glyph = ["#####", "...#.", "..#..", ".#...", "#####"]
     private static let spots: [(x: CGFloat, y: CGFloat, unit: CGFloat)] = [(1, 28, 1), (6, 16, 1.5), (12, 1, 2)]
 
     var body: some View {
         Canvas { context, _ in
             for spot in Self.spots.prefix(frame) {
+                if theme.style != .pixel {
+                    let letter = Text("z").font(.custom("STYuanti-SC-Bold", size: spot.unit * 8.5))
+                    for (x, y) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        context.draw(letter.foregroundColor(PixelPet.edgeColor), at: CGPoint(x: spot.x + 4 + CGFloat(x), y: spot.y + 4 + CGFloat(y)))
+                    }
+                    context.draw(letter.foregroundColor(theme.colors.ink), at: CGPoint(x: spot.x + 4, y: spot.y + 4))
+                    continue
+                }
                 var letter = Path(), outline = Path()
                 for (y, row) in Self.glyph.enumerated() {
                     for (x, cell) in row.enumerated() where cell == "#" {

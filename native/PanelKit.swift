@@ -50,7 +50,7 @@ private struct PanelFrame: ViewModifier {
     let fill: Color
     let lifted: Bool
     let depth: CGFloat
-    let radius: CGFloat
+    let role: PanelBox.Role
 
     func body(content: Content) -> some View {
         content.background {
@@ -61,11 +61,11 @@ private struct PanelFrame: ViewModifier {
                     PixelBox().fill(fill).padding(2)
                 }
             } else {
-                let box = RoundedRectangle(cornerRadius: radius, style: .continuous)
+                let box = PanelBox(theme.style, role), outline = theme.outline(role)
                 ZStack {
-                    if lifted { box.fill(theme.colors.ink.opacity(0.16)).offset(y: depth) }
+                    if lifted { box.fill(theme.colors.ink.opacity(0.1)).offset(y: depth) }
                     box.fill(fill)
-                    box.strokeBorder(theme.colors.ink, lineWidth: 1.7)
+                    box.strokeBorder(outline.color, style: StrokeStyle(lineWidth: outline.width, lineJoin: .round))
                 }
             }
         }
@@ -74,19 +74,20 @@ private struct PanelFrame: ViewModifier {
 
 extension View {
     /// The theme's box around a card, field or button.
-    func panelFrame(_ fill: Color, lifted: Bool = false, depth: CGFloat = 3, radius: CGFloat = 12) -> some View {
-        modifier(PanelFrame(fill: fill, lifted: lifted, depth: depth, radius: radius))
+    func panelFrame(_ fill: Color, lifted: Bool = false, depth: CGFloat = 3, role: PanelBox.Role = .card) -> some View {
+        modifier(PanelFrame(fill: fill, lifted: lifted, depth: depth, role: role))
     }
 }
 
+/// Separates areas. The drawn themes let the change of color do it.
 struct PanelRule: View {
     @Environment(\.panelTheme) private var theme
     var faint = false
 
     var body: some View {
         Rectangle()
-            .fill(theme.colors.ink.opacity(faint ? 0.16 : 1))
-            .frame(height: theme.style == .pixel ? 2 : 1.7)
+            .fill(theme.colors.ink.opacity(faint ? 0.13 : (theme.style == .pixel ? 1 : 0)))
+            .frame(height: theme.style == .pixel ? 2 : 1)
     }
 }
 
@@ -105,7 +106,7 @@ struct PanelButtonStyle: ButtonStyle {
         return configuration.label
             .foregroundStyle(ink ?? theme.colors.ink)
             .opacity(isEnabled ? 1 : 0.35)
-            .panelFrame(fill ?? theme.colors.card, lifted: !down, depth: 2)
+            .panelFrame(fill ?? theme.colors.card, lifted: !down, depth: 2, role: .control)
             .offset(x: down && theme.style == .pixel ? 2 : 0, y: down ? 2 : 0)
             .contentShape(Rectangle())
     }
@@ -122,7 +123,7 @@ struct PanelCheckbox: View {
             PanelIcon(.check)
                 .foregroundStyle(isOn ? theme.colors.laneInk : .clear)
                 .frame(width: 18, height: 18)
-                .panelFrame(isOn ? theme.colors.running : theme.colors.card, radius: 6)
+                .panelFrame(isOn ? theme.colors.running : theme.colors.card, role: .control)
                 .padding(.vertical, 3)
                 .contentShape(Rectangle())
         }
@@ -144,7 +145,7 @@ struct CountChip: View {
         PanelText("\(count)")
             .foregroundStyle(lane == nil ? theme.colors.card : theme.colors.laneInk)
             .padding(.horizontal, 6).padding(.vertical, theme.style == .pixel ? 2 : 1)
-            .panelFrame(lane.map(theme.color) ?? theme.colors.ink, radius: 9)
+            .panelFrame(lane.map(theme.color) ?? theme.colors.ink, role: .control)
     }
 }
 
@@ -153,18 +154,16 @@ struct TabBackground: View {
     let selected: Bool
 
     var body: some View {
-        let fill = selected ? theme.colors.paper : theme.colors.desk
         if theme.style == .pixel {
             ZStack {
                 PixelBox().fill(theme.colors.ink)
-                PixelBox().fill(fill).padding(2)
+                PixelBox().fill(selected ? theme.colors.paper : theme.colors.desk).padding(2)
             }
             .padding(.bottom, -6)
             .clipped()
         } else {
-            let box = RoundedRectangle(cornerRadius: 12, style: .continuous)
-            box.fill(fill)
-                .overlay { box.strokeBorder(theme.colors.ink, lineWidth: 1.7) }
+            PanelBox(theme.style)
+                .fill(theme.colors.paper.opacity(selected ? 1 : 0.45))
                 .padding(.bottom, -14)
                 .clipped()
         }
@@ -273,13 +272,13 @@ struct PanelWindow<Content: View>: View {
                         PixelBox(steps: 4).fill(theme.colors.ink)
                     }
             } else {
-                let box = RoundedRectangle(cornerRadius: 20, style: .continuous)
+                let box = PanelBox(theme.style, .window), outline = theme.outline(.window)
                 content
                     .background(theme.colors.desk)
                     .clipShape(box)
-                    .overlay { box.strokeBorder(theme.colors.ink, lineWidth: 2) }
+                    .overlay { box.strokeBorder(outline.color, style: StrokeStyle(lineWidth: outline.width, lineJoin: .round)) }
+                    .overlay { PanelTrim(theme: theme).allowsHitTesting(false) }
                     .padding(4)
-                    .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white) }
             }
         }
         .padding([.trailing, .bottom], Self.margin)

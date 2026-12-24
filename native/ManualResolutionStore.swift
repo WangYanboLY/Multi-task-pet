@@ -114,20 +114,6 @@ final class ManualResolutionStore: ObservableObject {
         storageError = nil
     }
 
-    /// Remove stored checkmarks for conversations no longer shown by design.
-    func discard(ids: Set<String>) {
-        guard !loadFailed, !ids.isEmpty else { return }
-        let next = resolved.filter { !ids.contains($0.id) }
-        guard next.count != resolved.count else { return }
-        do {
-            try save(next)
-            resolved = next
-            storageError = nil
-        } catch {
-            storageError = error.localizedDescription
-        }
-    }
-
     /// A changed status or a new completed-answer revision reopens a checked task.
     /// Disappearing from a source snapshot does not erase the user's decision.
     func reconcile(_ observations: [TaskResolutionObservation]) {
@@ -265,5 +251,11 @@ final class ManualResolutionStore: ObservableObject {
         if usesDefaultDirectory && chmod(directory.path, S_IRWXU) != 0 {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
+    }
+}
+
+extension TaskResolutionObservation {
+    init(_ task: AgentTask) {
+        self.init(id: task.id, source: task.source, title: task.title, status: task.status, revision: task.answerRevision)
     }
 }

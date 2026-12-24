@@ -4,8 +4,6 @@ import ApplicationServices
 struct TaskSnapshot: Decodable {
     let generatedAt: String
     let tasks: [AgentTask]
-    let ignoredTaskIds: [String]?
-    let scheduledTaskIds: [String]?
 }
 
 struct AgentTask: Decodable, Identifiable {
@@ -22,7 +20,13 @@ struct AgentTask: Decodable, Identifiable {
     let total: Int?
     let url: String?
     let answerRevision: String?
+    /// The circle it belongs to, or nil when it needs nothing.
+    let lane: Lane?
+    /// Why it needs the user, in a few words.
+    let reason: String?
 
+    /// Changes with every new answer.
+    var revision: String { answerRevision ?? updatedAt }
     var normalizedStatus: String { status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
     /// Nil for chats that were started without a folder.
     var projectName: String? { familyId == id || familyId.hasPrefix("web:") || family.isEmpty ? nil : family }
@@ -71,8 +75,6 @@ enum SourceCategory: String, CaseIterable, Identifiable {
 @MainActor
 final class TaskStore: ObservableObject {
     @Published private(set) var tasks: [AgentTask] = []
-    @Published private(set) var ignoredTaskIDs: [String] = []
-    @Published private(set) var scheduledTaskIDs: Set<String> = []
     @Published private(set) var generatedAt: String?
     @Published private(set) var message: String = "正在读取任务…"
     @Published private(set) var hasSnapshot = false
@@ -87,7 +89,7 @@ final class TaskStore: ObservableObject {
     private var collectorHasSnapshot = false
     private var desktopScanInFlight = false
     private let desktopState = ClaudeDesktopTaskState()
-    var onSnapshot: (([AgentTask], [String]) -> Void)?
+    var onSnapshot: (([AgentTask]) -> Void)?
 
     init() {
         reload()
@@ -103,8 +105,6 @@ final class TaskStore: ObservableObject {
     func reload() {
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             collectorTasks = []
-            ignoredTaskIDs = []
-            scheduledTaskIDs = []
             generatedAt = nil
             collectorHasSnapshot = false
             publishTasks()
@@ -115,11 +115,7 @@ final class TaskStore: ObservableObject {
             let decoder = JSONDecoder()
             decoder.keyDecodingStrategy = .convertFromSnakeCase
             let snapshot = try decoder.decode(TaskSnapshot.self, from: data)
-            var ignored = Set(snapshot.ignoredTaskIds ?? [])
-            ignored.formUnion(snapshot.tasks.filter { $0.id.hasPrefix("claude-agent:") }.map(\.id))
-            ignoredTaskIDs = Array(ignored)
-            scheduledTaskIDs = Set(snapshot.scheduledTaskIds ?? [])
-            collectorTasks = snapshot.tasks.filter { !ignored.contains($0.id) }
+            collectorTasks = snapshot.tasks
             generatedAt = snapshot.generatedAt
             collectorHasSnapshot = true
             publishTasks()
@@ -160,7 +156,9 @@ final class TaskStore: ObservableObject {
                       familyId: "claude-desktop:\(chat.family)", family: chat.family,
                       title: chat.title, topicLabel: nil, status: chat.status,
                       updatedAt: chat.updatedAt, detail: "Claude 桌面聊天",
-                      completed: nil, total: nil, url: chat.url, answerRevision: nil)
+                      completed: nil, total: nil, url: chat.url, answerRevision: nil,
+                      lane: ["working": .running, "waiting": .attention][chat.status],
+                      reason: chat.status == "waiting" ? "在等你回复" : nil)
         }
         publishTasks()
     }
@@ -179,7 +177,7 @@ final class TaskStore: ObservableObject {
         message = tasks.isEmpty
             ? (collectorHasSnapshot ? "目前没有观察到任务。" : "等待任务数据。采集器尚未写入 tasks.json。")
             : ""
-        onSnapshot?(tasks, ignoredTaskIDs)
+        onSnapshot?(tasks)
     }
 
     var isStale: Bool {

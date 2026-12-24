@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Themes along the top, the chosen theme's pets below.
 struct LookPicker: View {
-    static let size = NSSize(width: 372, height: 412)
+    static let size = NSSize(width: 536, height: 432)
 
     @ObservedObject var look: PetLook
     let onQuit: () -> Void
@@ -64,25 +64,101 @@ struct LookPicker: View {
     }
 
     private var pets: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
-        return LazyVGrid(columns: columns, spacing: 10) {
+        // Nine pets stand three by three; the pixel theme's 24 fit six by four at half the size.
+        let isCrowd = theme.pets.count > 9
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: isCrowd ? 6 : 3)
+        return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(theme.pets) { pet in
                 let selected = pet.id == look.pet.id
                 Button { look.choose(pet) } label: {
-                    PetFigure(pet: pet, scale: 0.857)
+                    PetFigure(pet: pet, scale: isCrowd ? 0.5714 : 0.96)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 84)
+                        .frame(height: isCrowd ? 66 : 94)
                 }
-                .buttonStyle(PanelButtonStyle(fill: selected ? theme.colors.running : theme.colors.card, sunken: selected))
+                .buttonStyle(PetSpot(selected: selected))
                 .help(pet.name)
                 .accessibilityLabel(pet.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.colors.paper)
         .overlay(alignment: .top) { PanelRule() }
+    }
+}
+
+/// The pets stand freely on the page; only the chosen one gets a spot of color.
+private struct PetSpot: ButtonStyle {
+    @Environment(\.panelTheme) private var theme
+    let selected: Bool
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                if selected {
+                    SpotShape(theme: theme, color: theme.colors.running)
+                } else if hovering {
+                    SpotShape(theme: theme, color: theme.colors.desk.opacity(0.7), isHint: true)
+                }
+            }
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+    }
+}
+
+/// A blob of paint, a crayon scribble, a full moon or a lit platform.
+private struct SpotShape: View {
+    let theme: PanelTheme
+    let color: Color
+    var isHint = false
+
+    var body: some View {
+        switch theme.style {
+        case .pixel:
+            Color.clear.panelFrame(color)
+        case .ink:
+            let blob = PanelBox(.ink, .blob)
+            blob.fill(color)
+                .overlay { if !isHint { blob.stroke(theme.colors.ink, lineWidth: 1.7) } }
+                .frame(width: 122, height: 96)
+        case .pencil:
+            Scribble()
+                .stroke(color.opacity(0.85), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                .frame(width: 118, height: 78)
+        case .jade:
+            Circle().fill(color.opacity(isHint ? 1 : 0.6))
+                .overlay { if !isHint { Circle().inset(by: 4).stroke(Color(hex: 0xD9BE7A), lineWidth: 1) } }
+                .frame(width: 100, height: 100)
+        case .tech:
+            PanelBox(.tech).fill(color.opacity(isHint ? 1 : 0.45))
+                .overlay(alignment: .bottom) {
+                    if !isHint {
+                        Capsule().fill(LinearGradient(colors: [theme.colors.running, theme.colors.answers, theme.colors.attention],
+                                                      startPoint: .leading, endPoint: .trailing))
+                            .frame(width: 74, height: 3)
+                    }
+                }
+                .frame(width: 126, height: 96)
+        }
+    }
+}
+
+/// Back and forth inside an oval, the way a crayon fills one in.
+private struct Scribble: Shape {
+    func path(in rect: CGRect) -> Path {
+        let strokes = 19
+        return Path { path in
+            for index in 0...strokes {
+                let part = CGFloat(index) / CGFloat(strokes) * 2 - 1
+                let reach = sqrt(max(0, 1 - part * part)) * rect.height / 2 + CGFloat(index * 5 % 4)
+                let point = CGPoint(x: rect.midX + part * rect.width / 2 + (index.isMultiple(of: 2) ? 5 : -5),
+                                    y: rect.midY + (index.isMultiple(of: 2) ? -reach : reach))
+                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+        }
     }
 }
 
