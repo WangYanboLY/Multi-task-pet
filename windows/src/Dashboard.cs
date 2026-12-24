@@ -165,12 +165,12 @@ sealed class Dashboard : UserControl
 
     FrameworkElement TitleBar()
     {
-        var pet = kit.Plain(new PetPortrait(store.Look.Pet, 0.36), "换皮肤和主题", () => LookWanted?.Invoke());
+        var pet = kit.Plain(new PetPortrait(store.Look.Pet, 0.36) { IsTight = true }, "换皮肤和主题", () => LookWanted?.Invoke());
         pet.ToolTip = "换皮肤和主题";
         var name = new Border
         {
             Background = Paint.Brush(Colors.Desk), Padding = new Thickness(8, 0, 8, 0),
-            Child = Kit.Row(8, pet, kit.Text("Agent Pet", Colors.Ink, true, 2))
+            Child = Kit.Row(8, pet, kit.Title("Agent Pet"))
         };
         var buttons = Kit.Row(8,
             kit.IconButton(Icon.Refresh, "立即刷新", 26, () => { store.Tasks.Reload(); store.Library.Reload(); Fill(); Changed?.Invoke(); }),

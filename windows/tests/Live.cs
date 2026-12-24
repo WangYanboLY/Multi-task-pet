@@ -35,7 +35,16 @@ static class Live
     {
         folder = pictures;
         Directory.CreateDirectory(folder);
+        // Windows 11 opens the Start menu for a new user. It lies above every window and takes the first click.
         SetCursorPos(300, 300);
+        Wait(() =>
+        {
+            if (!Foreground().Contains("StartMenu") && !Foreground().Contains("SearchHost")) return true;
+            Forms.SendKeys.SendWait("{ESC}");
+            Thread.Sleep(500);
+            return false;
+        }, 10);
+        Console.WriteLine($"     in front: {Foreground()}");
         app = Process.Start(Path.Combine(installed, "AgentPet.exe"))!;
         try { Use(Path.Combine(installed, "python", "python.exe"), demo); }
         catch (Exception error) { Check(false, error.ToString()); }
@@ -59,6 +68,11 @@ static class Live
         Check(Wait(() => File.Exists(tasks), 20), "the bundled collector writes its first snapshot");
         Thread.Sleep(3500);
         Picture("1-pet");
+        app.Refresh();
+        var busy = app.TotalProcessorTime;
+        Thread.Sleep(10_000);
+        app.Refresh();
+        Console.WriteLine($"     left alone it uses {(app.TotalProcessorTime - busy).TotalSeconds * 10:0.0}% of one core");
 
         // Pointing.
         var before = GetForegroundWindow();
@@ -178,6 +192,13 @@ static class Live
         return found.OrderBy(window => window.Item2.Width).ToList();
     }
 
+    /// <summary>The program whose window has the keyboard.</summary>
+    static string Foreground()
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(), out var owner);
+        return owner == 0 ? "" : Process.GetProcessById(owner).ProcessName;
+    }
+
     static List<Native.Box> Boxes() => Windows().Select(window => window.Box).ToList();
 
     /// <summary>The window has stopped moving.</summary>
@@ -204,6 +225,7 @@ static class Live
         if (!Wait(() => Part(name) != null, 3))
         {
             Check(false, $"there is something called {name}");
+            Picture("missing-" + failures);
             return;
         }
         var place = Part(name)!.Current.BoundingRectangle;

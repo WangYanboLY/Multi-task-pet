@@ -29,7 +29,7 @@ sealed class LookPicker : UserControl
         var kit = new Kit(look.Theme);
         var colors = kit.Colors;
         var pets = look.Theme.Pets;
-        var name = new Border { Background = Paint.Brush(colors.Desk), Padding = new Thickness(10, 0, 10, 0), Child = kit.Text(look.Pet.Name, colors.Ink, true, 2, 1) };
+        var name = new Border { Background = Paint.Brush(colors.Desk), Padding = new Thickness(10, 0, 10, 0), Child = kit.Title(look.Pet.Name) };
         ((FrameworkElement)name.Child).VerticalAlignment = VerticalAlignment.Center;
         var quit = kit.IconButton(Icon.Power, "退出 Agent Pet", 26, () => QuitWanted?.Invoke());
         quit.VerticalAlignment = VerticalAlignment.Center;

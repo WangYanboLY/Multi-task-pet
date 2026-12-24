@@ -251,24 +251,31 @@ static class Shapes
         }, true, true);
     });
 
+    /// <summary>What hangs from the top of a window: the pencil theme's tape or the jade theme's clasp. Titles keep clear of it.</summary>
+    public static Rect Ornament(Shape shape, Rect window) => shape switch
+    {
+        Shape.Pencil => new Rect(window.Left + window.Width * 0.58 - 31, window.Top + 3, 62, 16),
+        Shape.Jade => new Rect(window.Left + window.Width / 2 - 35, window.Top + 5, 70, 21),
+        _ => Rect.Empty
+    };
+
     /// <summary>The small things that make a window belong to its theme.</summary>
     public static void Trim(DrawingContext dc, Theme theme, Rect window)
     {
+        var ornament = Ornament(theme.Shape, window);
         double left = window.Left, top = window.Top, right = window.Right, bottom = window.Bottom;
         switch (theme.Shape)
         {
             case Shape.Pencil:
                 // A strip of paper tape over the wire holes.
-                dc.PushTransform(new TranslateTransform(left + window.Width * 0.58, top + 11));
-                dc.PushTransform(new RotateTransform(-3));
-                dc.DrawRectangle(Paint.Brush(theme.Colors.Answers, 0.75), null, new Rect(-31, -8, 62, 16));
-                for (var x = -25; x < 31; x += 12) dc.DrawRectangle(Paint.Brush(Colors.White, 0.45), null, new Rect(x, -8, 5, 16));
-                dc.Pop();
+                dc.PushTransform(new RotateTransform(-3, ornament.Left + ornament.Width / 2, ornament.Top + ornament.Height / 2));
+                dc.DrawRectangle(Paint.Brush(theme.Colors.Answers, 0.75), null, ornament);
+                for (var x = ornament.Left + 6; x < ornament.Right; x += 12) dc.DrawRectangle(Paint.Brush(Colors.White, 0.45), null, new Rect(x, ornament.Top, 5, ornament.Height));
                 dc.Pop();
                 break;
             case Shape.Jade:
                 dc.DrawGeometry(null, Paint.Pen(Gold, 0.9), Outline(Shape.Jade, Role.Window, window, 4.5));
-                Clasp(dc, new Point((left + right) / 2, top + 16));
+                Clasp(dc, new Point(ornament.Left + ornament.Width / 2, ornament.Bottom - 10));
                 break;
             case Shape.Tech:
                 var (running, attention) = (theme.Colors.Running, theme.Colors.Attention);

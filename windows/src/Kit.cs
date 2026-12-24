@@ -22,6 +22,9 @@ sealed class Kit(Theme theme)
     public Theme Theme => theme;
     public Palette Colors => theme.Colors;
 
+    /// <summary>Window titles, small enough to keep clear of what hangs from the middle of the frame.</summary>
+    public FrameworkElement Title(string text) => Text(text, Colors.Ink, true, theme.IsPixel ? 2 : 1.55, 1);
+
     public FrameworkElement Text(string text, Color color, bool bold = false, double scale = 1, int limit = 0) =>
         new Label(theme, text, color, bold, scale, limit);
 
@@ -119,6 +122,8 @@ sealed class Label : FrameworkElement
     FormattedText? smooth;
     PixelFont? font;
     List<List<string>> lines = [];
+
+    public string Text => text;
 
     public Label(Theme theme, string text, Color color, bool bold, double scale, int limit)
     {

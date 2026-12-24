@@ -114,13 +114,37 @@ static class Tests
             Save(dashboard, 1, folder, $"{theme.Id}-all");
             Save(picker, 1, folder, $"{theme.Id}-picker");
             Save(new PetView(store), 1, folder, $"{theme.Id}-pet");
-            foreach (var scale in new[] { 1.25, 1.5, 2 })
+            foreach (var scale in new[] { 1, 1.25, 1.5, 2 })
             {
                 dashboard.Show(Lane.Answers);
                 Save(dashboard, scale, folder, $"{theme.Id}-answers@{scale * 100}");
+                Save(picker, scale, folder, $"{theme.Id}-picker@{scale * 100}");
                 Save(new PetView(store), scale, folder, $"{theme.Id}-pet@{scale * 100}");
+                Check(IsTidy(dashboard, theme) && IsTidy(picker, theme), $"{theme.Name} at {scale:0%}: nothing covers a title and nothing is cut off");
             }
         }
+    }
+
+    /// <summary>The title keeps clear of the tape or clasp, and every text got the room it asked for.</summary>
+    static bool IsTidy(FrameworkElement view, Theme theme)
+    {
+        var labels = Parts(view).OfType<Label>().ToList();
+        Rect Place(FrameworkElement part) => part.TransformToAncestor(view).TransformBounds(new Rect(part.RenderSize));
+        var title = labels.OrderByDescending(label => label.ActualHeight).First(label => label.Text == "Agent Pet" || theme.Pets.Any(pet => pet.Name == label.Text));
+        var frame = Parts(view).OfType<WindowFrame>().Single();
+        var ornament = Shapes.Ornament(theme.Shape, Paint.Inset(new Rect(0, 0, frame.ActualWidth - 6, frame.ActualHeight - 6), 4));
+        var covered = !ornament.IsEmpty && ornament.IntersectsWith(Place(title));
+        var cut = labels.Where(label => label.ActualWidth > 0 && label.ActualWidth < label.DesiredSize.Width - label.Margin.Left - label.Margin.Right - 0.5).Select(label => label.Text).ToList();
+        if (covered) Console.WriteLine($"     title {Place(title)} under {ornament}");
+        if (cut.Count > 0) Console.WriteLine("     cut off: " + string.Join(", ", cut));
+        return !covered && cut.Count == 0;
+    }
+
+    static IEnumerable<DependencyObject> Parts(DependencyObject root)
+    {
+        yield return root;
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+            foreach (var part in Parts(VisualTreeHelper.GetChild(root, index))) yield return part;
     }
 
     static void Save(FrameworkElement view, double scale, string folder, string name)
