@@ -41,7 +41,7 @@ sealed class PetApp : Application
         pet = new Floating(view, false);
         panel = new Floating(dashboard, false);
         picker = new Floating(new LookPicker(store.Look) { QuitWanted = Shutdown }, true);
-        tray = new Tray(TogglePicker, Open);
+        tray = new Tray(TogglePicker);
 
         store.Look.Changed += dashboard.Dress;
         view.MouseLeftButtonDown += (_, _) => { if (Mouse.LeftButton == MouseButtonState.Pressed) pet.DragMove(); };
@@ -74,6 +74,7 @@ sealed class PetApp : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Notifications.Register();
         collector.Start();
         // The window only knows its size once it is shown, so it stays invisible until it stands in its corner.
         pet.Opacity = 0;
@@ -127,19 +128,6 @@ sealed class PetApp : Application
             return;
         }
         foreach (var task in waiting.Where(task => announced.Add(Key(task)) && !store.Handled.Contains(task.Id) && !store.Read.Contains(task))) tray.Announce(task);
-    }
-
-    /// <summary>Opens a conversation the user picked from a notification.</summary>
-    void Open(AgentTask task)
-    {
-        if (Links.ForTask(task.Id, task.Source, task.Url) is { } link && Launch(link))
-        {
-            if (task.Lane == Lanes.Key(Lane.Answers)) store.Finish([task]);
-            view.Refresh();
-            return;
-        }
-        dashboard.Show(task.Lane == Lanes.Key(Lane.Answers) ? Lane.Answers : Lane.Attention);
-        ShowPanel();
     }
 
     static bool Launch(string link)

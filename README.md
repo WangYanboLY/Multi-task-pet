@@ -10,7 +10,7 @@
 
 ![Windows 版的五个主题](https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/windows.png)
 
-支持 Windows 10（1903 或更新）和 Windows 11，x64 与 ARM。下载、安装、数据位置，以及和 Mac 版的差别，见 [windows/README.md](windows/README.md)。
+支持 Windows 10（1903 或更新）和 Windows 11，x64 与 ARM。下载、安装、数据位置，以及和 Mac 版的差别，见 [windows/README.md](https://github.com/WangYanboLY/Multi-task-pet/blob/main/windows/README.md)。
 
 ## 启动 Mac 版
 

@@ -6,7 +6,7 @@ using Forms = System.Windows.Forms;
 
 namespace AgentPet;
 
-/// <summary>The icon by the clock, which also shows the notifications.</summary>
+/// <summary>The icon by the clock.</summary>
 sealed class Tray : IDisposable
 {
     static readonly string[] Cat =
@@ -16,20 +16,20 @@ sealed class Tray : IDisposable
     ];
 
     readonly Forms.NotifyIcon icon;
-    AgentTask? latest;
 
-    public Tray(Action<System.Drawing.Point?> clicked, Action<AgentTask> opened)
+    public Tray(Action<System.Drawing.Point?> clicked)
     {
         icon = new Forms.NotifyIcon { Text = "Agent Pet", Icon = Draw(), Visible = true };
         icon.MouseUp += (_, _) => clicked(Forms.Cursor.Position);
-        icon.BalloonTipClicked += (_, _) => { if (latest != null) opened(latest); };
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
     }
 
+    /// <summary>Names the source and the reason. Falls back to a balloon on a Windows without proper notifications.</summary>
     public void Announce(AgentTask task)
     {
-        latest = task;
-        icon.ShowBalloonTip(5000, $"{Sources.Label(task.Source, task.Id)} · {task.Reason ?? "有新回答"}", task.DisplayTitle, Forms.ToolTipIcon.None);
+        var title = $"{Sources.Label(task.Source, task.Id)} · {task.Reason ?? "有新回答"}";
+        if (!Notifications.Show(title, task.DisplayTitle, Links.ForTask(task.Id, task.Source, task.Url)))
+            icon.ShowBalloonTip(5000, title, task.DisplayTitle, Forms.ToolTipIcon.None);
     }
 
     void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)

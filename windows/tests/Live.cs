@@ -136,6 +136,7 @@ static class Live
         Thread.Sleep(1200);
         Picture("5-finished");
         // "Do not disturb" is on here, so the notification waits in the notification center, which Windows+N opens.
+        Check(Wait(() => Announced().Any(text => text.Contains("给周报加上自动汇总图表") && text.Contains("claude://code/continue?session=local_")), 5), "a notification names the conversation and links to it");
         const byte windowsKey = 0x5B, n = 0x4E;
         foreach (var (key, up) in new[] { (windowsKey, 0u), (n, 0u), (n, 2u), (windowsKey, 2u) }) keybd_event(key, 0, up, UIntPtr.Zero);
         Thread.Sleep(2500);
@@ -223,6 +224,18 @@ static class Live
         var first = Boxes()[0];
         Thread.Sleep(400);
         return Boxes().FirstOrDefault().Equals(first);
+    }
+
+    /// <summary>The app's notifications that Windows is keeping, as XML.</summary>
+    static List<string> Announced()
+    {
+        var history = Notifications.Find("Windows.UI.Notifications", "ToastNotificationManager").GetProperty("History")!.GetValue(null);
+        var kept = (System.Collections.IEnumerable)history.GetType().GetMethod("GetHistory", [typeof(string)])!.Invoke(history, [Notifications.AppId]);
+        return kept.Cast<object>().Select(toast =>
+        {
+            var content = toast.GetType().GetProperty("Content")!.GetValue(toast);
+            return (string)content.GetType().GetMethod("GetXml")!.Invoke(content, null);
+        }).ToList();
     }
 
     static string PetName() => AutomationElement.FromHandle(Windows()[0].Window).FindFirst(TreeScope.Descendants,
