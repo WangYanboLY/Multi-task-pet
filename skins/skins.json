@@ -35,6 +35,18 @@
         {"id": "tortoise", "name": "玄龟"}, {"id": "deer", "name": "白鹿"}, {"id": "dragon", "name": "小青龙"},
         {"id": "rabbit", "name": "玉兔"}, {"id": "sword", "name": "剑灵"}, {"id": "gourd", "name": "葫芦精"}
       ]
+    },
+    {
+      "id": "tech", "name": "赛博朋克", "shape": "tech",
+      "colors": {
+        "desk": "#E2DFF1", "paper": "#F9F9FD", "card": "#FFFFFF", "ink": "#1D1828", "muted": "#77718A",
+        "running": "#63E9EE", "answers": "#F6EE48", "attention": "#FF7DB4", "laneInk": "#1D1828"
+      },
+      "pets": [
+        {"id": "courier", "name": "黄帽信使"}, {"id": "scout", "name": "巡航镜"}, {"id": "bolt", "name": "闪电轮"},
+        {"id": "nightwalker", "name": "夜行者"}, {"id": "radio", "name": "海盗电台"}, {"id": "skater", "name": "滑板客"},
+        {"id": "ghost", "name": "插头幽灵"}, {"id": "headphones", "name": "耳机派"}, {"id": "guard", "name": "胖门卫"}
+      ]
     }
   ]
 }
