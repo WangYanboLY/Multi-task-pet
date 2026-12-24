@@ -227,8 +227,9 @@ private struct JadeClasp: View {
             for side in [-1.0, 1.0] {
                 var cord = Path()
                 cord.move(to: CGPoint(x: middle.x + side * 10, y: middle.y))
-                cord.addCurve(to: CGPoint(x: middle.x + side * 34, y: 2), control1: CGPoint(x: middle.x + side * 20, y: middle.y + 1),
-                              control2: CGPoint(x: middle.x + side * 22, y: 2))
+                // Short enough to stay clear of the window's title.
+                cord.addCurve(to: CGPoint(x: middle.x + side * 24, y: 2), control1: CGPoint(x: middle.x + side * 17, y: middle.y + 1),
+                              control2: CGPoint(x: middle.x + side * 16, y: 2))
                 context.stroke(cord, with: gold, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
                 context.fill(Path(ellipseIn: CGRect(x: middle.x + side * 12 - 2.2, y: middle.y - 2.4, width: 4.4, height: 4.4)), with: gold)
             }

@@ -5,26 +5,25 @@ import UserNotifications
 
 private let helperLogger = Logger(subsystem: "local.agentpet.notifications", category: "delivery")
 
+/// The main app writes the words; this app only gives them its icon.
 private struct NotificationPayload {
     let taskID: String
-    let source: String
     let title: String
+    let body: String
 
     init?(url: URL, expectedScheme: String) {
         guard url.scheme?.lowercased() == expectedScheme,
               url.host == "notify", url.path.isEmpty, url.fragment == nil,
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              items.count == 3,
+              Set(items.map(\.name)) == ["taskID", "title", "body"], items.count == 3,
               let taskID = items.first(where: { $0.name == "taskID" })?.value,
-              let source = items.first(where: { $0.name == "source" })?.value,
               let title = items.first(where: { $0.name == "title" })?.value,
-              Set(items.map(\.name)).count == 3,
+              let body = items.first(where: { $0.name == "body" })?.value,
               !taskID.isEmpty, taskID.utf8.count <= 512,
-              !source.isEmpty, source.count <= 48,
-              title.count <= 500 else { return nil }
+              !title.isEmpty, title.count <= 80, body.count <= 500 else { return nil }
         self.taskID = taskID
-        self.source = source
         self.title = title
+        self.body = body
     }
 }
 
@@ -114,8 +113,8 @@ private final class SourceNotificationApp: NSObject, NSApplicationDelegate, UNUs
 
     private func schedule(_ payload: NotificationPayload) {
         let content = UNMutableNotificationContent()
-        content.title = "\(payload.source) 有新回答"
-        content.body = payload.title.isEmpty ? "任务已完成，点击查看。" : payload.title
+        content.title = payload.title
+        content.body = payload.body
         content.sound = .default
         content.userInfo = ["taskID": payload.taskID]
         let request = UNNotificationRequest(
@@ -140,11 +139,7 @@ private final class SourceNotificationApp: NSObject, NSApplicationDelegate, UNUs
         var components = URLComponents()
         components.scheme = "agentpet"
         components.host = "notification-failed"
-        components.queryItems = [
-            URLQueryItem(name: "taskID", value: payload.taskID),
-            URLQueryItem(name: "source", value: payload.source),
-            URLQueryItem(name: "title", value: payload.title)
-        ]
+        components.queryItems = [URLQueryItem(name: "taskID", value: payload.taskID)]
         if let url = components.url, !NSWorkspace.shared.open(url) {
             helperLogger.error("Could not request fallback notification from Agent Pet")
         }
@@ -195,6 +190,16 @@ private final class SourceNotificationApp: NSObject, NSApplicationDelegate, UNUs
 @MainActor
 private enum SourceNotificationMain {
     static func main() {
+        if CommandLine.arguments.contains("--authorization") {
+            // Says whether macOS lets this app notify, without asking for it.
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                let names: [UNAuthorizationStatus: String] = [.notDetermined: "not asked yet", .denied: "denied", .authorized: "allowed", .provisional: "provisional"]
+                print(names[settings.authorizationStatus] ?? "unknown")
+                exit(0)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(5))
+            return
+        }
         let application = NSApplication.shared
         let delegate = SourceNotificationApp()
         application.delegate = delegate
