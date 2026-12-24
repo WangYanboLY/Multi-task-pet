@@ -245,7 +245,9 @@ static class Themes
         {
             var image = Open(Path.Combine(path, name + ".png"));
             if (image == null || pet.IconBounds == null || !pet.IconBounds.TryGetValue(name, out var rect)) return image;
-            if (rect is not [int x, int y, int width, int height] || x < 0 || y < 0 || width < 1 || height < 1
+            if (rect == null || rect.Length != 4) return null;
+            int x = rect[0], y = rect[1], width = rect[2], height = rect[3];
+            if (x < 0 || y < 0 || width < 1 || height < 1
                 || x > image.PixelWidth - width || y > image.PixelHeight - height) return null;
             var crop = new CroppedBitmap(image, new System.Windows.Int32Rect(x, y, width, height));
             crop.Freeze();
