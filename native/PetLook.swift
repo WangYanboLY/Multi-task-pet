@@ -7,8 +7,13 @@ final class PetLook: ObservableObject {
     @Published private(set) var theme: PanelTheme
     @Published private(set) var pet: Pet
 
+    /// Themes may share pet names, so only both together say which pet it is.
+    var key: String { theme.id + "/" + pet.id }
+
     private static let themeKey = "theme"
     private static let petsKey = "petByTheme"
+    /// Pets of the line theme that were redrawn as somebody else.
+    private static let renamed = ["line/axolotl": "jellyfish", "line/seal": "jellyfish", "line/hamster": "mouse"]
     private let defaults = UserDefaults.standard
 
     init() {
@@ -40,7 +45,8 @@ final class PetLook: ObservableObject {
     }
 
     private static func pet(in theme: PanelTheme) -> Pet {
-        let chosen = UserDefaults.standard.dictionary(forKey: petsKey)?[theme.id] as? String
+        let saved = UserDefaults.standard.dictionary(forKey: petsKey)?[theme.id] as? String
+        let chosen = saved.map { renamed[theme.id + "/" + $0] ?? $0 }
         return theme.pets.first { $0.id == chosen } ?? theme.pets[0]
     }
 }

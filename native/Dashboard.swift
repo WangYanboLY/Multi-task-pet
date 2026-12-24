@@ -73,7 +73,11 @@ struct DashboardView: View {
     private var titleBar: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Button(action: onChangeLook) { PetFigure(pet: look.pet, scale: 0.36).contentShape(Rectangle()) }
+                Button(action: onChangeLook) {
+                    PetFigure(pet: look.pet, scale: theme.style == .pixel ? 0.36 : 0.42)
+                        .frame(width: theme.style == .pixel ? 43 : 32)
+                        .contentShape(Rectangle())
+                }
                     .buttonStyle(.plain)
                     .help("换皮肤和主题")
                     .accessibilityLabel("换皮肤和主题")
@@ -165,14 +169,14 @@ struct DashboardView: View {
                 if resolutions.storageError != nil { notice("已处理记录暂时无法保存；请检查本机存储。") }
                 if items.isEmpty { empty(lane.emptyMessage) }
                 if lane == .answers && items.count > 3 {
-                    Button { items.forEach { inbox.markRead(id: $0.id) } } label: {
+                    Button { inbox.markRead(items) } label: {
                         PanelText("\(category.title) 的全部已读").padding(.horizontal, 10).frame(height: 28)
                     }
                     .buttonStyle(PanelButtonStyle())
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 ForEach(items) { item in
-                    ConversationCard(item: item, lane: lane, onOpen: { open(item) }, onTick: { tick(item, in: lane) })
+                    ConversationCard(task: item, lane: lane, onOpen: { open(item) }, onTick: { tick(item) })
                 }
                 if lane != .answers { resolvedSection }
                 thoughtsSection
@@ -294,7 +298,7 @@ struct DashboardView: View {
                             .padding(.top, group.isFirst ? 0 : 14).padding(.bottom, 4)
                         ForEach(group.conversations) { conversation in
                             ConversationLine(conversation: conversation, timeFormat: group.timeFormat) {
-                                open(conversation.destination, id: conversation.id)
+                                open(conversation.destination)
                             }
                         }
                     }
@@ -360,29 +364,28 @@ struct DashboardView: View {
         }
     }
 
-    private func open(_ item: LaneItem) { open(item.destination, id: item.id) }
+    private func open(_ task: AgentTask) {
+        if open(task.destination) { inbox.markRead([task]) }
+    }
 
-    private func open(_ destination: URL?, id: String) {
-        guard let destination, NSWorkspace.shared.open(destination) else { return }
-        inbox.markRead(id: id)
+    @discardableResult
+    private func open(_ destination: URL?) -> Bool {
+        destination.map(NSWorkspace.shared.open) ?? false
     }
 
     /// Ticking an answer marks it read; ticking anything else files the task under 已处理.
-    private func tick(_ item: LaneItem, in lane: Lane) {
-        if lane == .answers {
-            inbox.markRead(id: item.id)
-            celebrate()
-            return
+    private func tick(_ task: AgentTask) {
+        if task.lane == .answers {
+            inbox.markRead([task])
+        } else {
+            do {
+                try resolutions.markResolved(TaskResolutionObservation(task))
+            } catch {
+                feedback = "保存已处理状态失败：\(error.localizedDescription)"
+                return
+            }
         }
-        guard let task = store.tasks.first(where: { $0.id == item.id }) else { return }
-        do {
-            try resolutions.markResolved(TaskResolutionObservation(id: task.id, source: task.source, title: task.title,
-                                                                   status: task.status, revision: task.answerRevision))
-            inbox.markRead(id: task.id)
-            celebrate()
-        } catch {
-            feedback = "保存已处理状态失败：\(error.localizedDescription)"
-        }
+        celebrate()
     }
 
     private func restore(_ id: String) {
@@ -406,7 +409,7 @@ struct DashboardView: View {
 
 private struct ConversationCard: View {
     @Environment(\.panelTheme) private var theme
-    let item: LaneItem
+    let task: AgentTask
     let lane: Lane
     let onOpen: () -> Void
     let onTick: () -> Void
@@ -417,31 +420,28 @@ private struct ConversationCard: View {
             Button(action: onOpen) {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 6) {
-                        PanelText(item.title, bold: true, limit: 2)
-                            .foregroundStyle(theme.colors.ink)
-                            .padding(.top, 3)
+                        PanelText(task.displayTitle, bold: true, limit: 2).padding(.top, 3)
+                        if let reason = task.reason { PanelText(reason, limit: 3) }
                         HStack(spacing: 8) {
-                            if lane == .attention {
-                                PanelText(item.status == "failed" ? "出错了" : "等你回复").foregroundStyle(theme.colors.ink)
-                            }
-                            PanelText(item.project ?? SourceStyle.label(item.source, id: item.id), limit: 1)
-                            if let progress = item.progress { PanelText(progress) }
+                            PanelText(task.projectName ?? SourceStyle.label(task.source, id: task.id), limit: 1)
+                            if let progress = task.observedProgress { PanelText(progress) }
                             Spacer(minLength: 0)
-                            PanelText(TimeText.compact(item.time)).fixedSize()
+                            PanelText(TimeText.compact(task.updatedAt)).fixedSize()
                         }
                         .foregroundStyle(theme.colors.muted)
                     }
+                    .foregroundStyle(theme.colors.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if item.destination != nil {
+                    if task.destination != nil {
                         PanelIcon(.open).foregroundStyle(theme.colors.muted).padding(.top, 6)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(item.destination == nil)
-            .help([item.original, SourceStyle.label(item.source, id: item.id), TimeText.display(item.time)]
-                .compactMap { $0 }.joined(separator: "\n"))
+            .disabled(task.destination == nil)
+            .help([task.hasDistinctTopicLabel ? task.title : nil, SourceStyle.label(task.source, id: task.id),
+                   TimeText.display(task.updatedAt)].compactMap { $0 }.joined(separator: "\n"))
         }
         .padding(10)
         .panelFrame(theme.colors.card, lifted: true)

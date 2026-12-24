@@ -55,7 +55,7 @@ function validObservation(raw, sender) {
     title: raw.title.trim().slice(0, 160),
     status: raw.status,
     observed_at: raw.observed_at,
-    ...(revision ? { answer_revision: revision } : {})
+    ...(revision ? { answer_revision: revision, answer_seen: raw.answer_seen === true } : {})
   };
 }
 
