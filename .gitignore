@@ -4,3 +4,9 @@ __pycache__/
 native/dist/
 *.log
 .agent-pet/
+dist/
+windows/AgentPet.ico
+windows/bin/
+windows/obj/
+windows/tests/bin/
+windows/tests/obj/

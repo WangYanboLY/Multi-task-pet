@@ -1,0 +1,34 @@
+# Builds the Windows app into dist\Agent Pet. Needs the .NET SDK and the pixel theme exported by export/pixels.sh.
+param([Parameter(Mandatory)][string]$Pixels, [string]$Version = '0.0.0')
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$root = Split-Path $PSScriptRoot
+$app = Join-Path $root 'dist\Agent Pet'
+$work = Join-Path $root 'dist\work'
+Remove-Item $app -Recurse -Force -ErrorAction SilentlyContinue
+New-Item $app, "$app\skins", "$app\collector", $work -ItemType Directory -Force | Out-Null
+
+# The collector runs on a private copy of the official Python, so nothing has to be installed.
+$python = 'python-3.14.11-embeddable-amd64.zip'
+$checksum = '516a66eb4ac3e0ae7d3ec16ae637f7857b4e7e50bfd7655a66a3c483cfbc8c47'
+if (-not (Test-Path "$work\$python")) {
+  Invoke-WebRequest "https://www.python.org/ftp/python/3.14.11/$python" -OutFile "$work\$python" -UseBasicParsing
+}
+if ((Get-FileHash "$work\$python" -Algorithm SHA256).Hash -ne $checksum) { throw "$python does not match its checksum" }
+Expand-Archive "$work\$python" "$app\python" -Force
+# This Python only looks where its path file says.
+Set-Content "$app\python\python314._pth" 'python314.zip', '.', '..\collector' -Encoding Ascii
+
+Copy-Item "$root\collector\*.py" "$app\collector" -Exclude 'test_*'
+Copy-Item "$root\skins\*" "$app\skins" -Recurse -Exclude '*.py'
+Copy-Item $Pixels "$app\skins\pixel.json"
+Copy-Item "$root\LICENSE" "$app\LICENSE.txt"
+
+& "$app\python\python.exe" "$PSScriptRoot\make_icon.py" "$app\skins\pixel.json" "$PSScriptRoot\AgentPet.ico"
+if ($LASTEXITCODE) { throw 'The icon was not made' }
+dotnet build "$PSScriptRoot\AgentPet.csproj" -c Release -o "$work\app" "-p:Version=$Version" --nologo -v minimal
+if ($LASTEXITCODE) { throw 'The app did not build' }
+Copy-Item "$work\app\AgentPet.exe" $app
+if (Test-Path "$work\app\AgentPet.exe.config") { Copy-Item "$work\app\AgentPet.exe.config" $app }
+Get-ChildItem $app | Format-Table Name, Length
