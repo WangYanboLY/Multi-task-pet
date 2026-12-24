@@ -21,7 +21,7 @@
 | Codex 和 ChatGPT 桌面版 | `%USERPROFILE%\.codex` |
 | Claude Code | `%USERPROFILE%\.claude` |
 | Claude 桌面版的 Code | `%LOCALAPPDATA%\Claude-Data`；旧版本在 `%LOCALAPPDATA%\Packages\Claude_…` 或 `%APPDATA%\Claude`，取最近用过的那个 |
-| ChatGPT 和 Claude 网页 | [浏览器伴侣](../browser-extension/README.md)，和 Mac 版同一个扩展 |
+| ChatGPT 和 Claude 网页 | [浏览器伴侣](https://github.com/WangYanboLY/Multi-task-pet/blob/main/browser-extension/README.md)，和 Mac 版同一个扩展 |
 
 和 Mac 版的差别：
 
@@ -29,7 +29,7 @@
 - 看不到在 WSL 里运行的 Codex 和 Claude Code。
 - 没有本机模型概括，对话显示原标题。采集器因此也不读取提问内容。
 - Mac 用的圆体 Windows 没有，图片主题改用微软雅黑。像素主题的中文取自系统宋体自带的 16 点阵字形。
-- 新回答和需要处理的事用 Windows 通知提醒，开着“请勿打扰”时只进通知中心。
+- 新回答和需要处理的事用 Windows 通知提醒，开着“请勿打扰”时看不到。
 
 数据文件和 Mac 版格式相同，都在 `%USERPROFILE%\.agent-pet`，另有 `look.json` 记住皮肤，`read-answers.json` 记住看过的回答。采集器意外退出时，原因写在 `collector-error.log`，几秒后自动重启。
 
