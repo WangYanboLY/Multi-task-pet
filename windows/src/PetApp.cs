@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace AgentPet;
@@ -53,8 +55,17 @@ sealed class PetApp : Application
 
         Every(TimeSpan.FromSeconds(3), Reload);
         Every(TimeSpan.FromMilliseconds(150), CheckPointer);
+        SystemEvents.DisplaySettingsChanged += OnScreensChanged;
+        DispatcherUnhandledException += (_, e) =>
+        {
+            // One picture or file that fails is no reason for the pet to disappear.
+            try { File.WriteAllText(Storage.PathOf("app-error.log"), $"{DateTime.Now:s}\n{e.Exception}\n"); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            e.Handled = true;
+        };
         Exit += (_, _) =>
         {
+            SystemEvents.DisplaySettingsChanged -= OnScreensChanged;
             tray.Dispose();
             collector.Dispose();
         };
@@ -75,6 +86,14 @@ sealed class PetApp : Application
         pet.Opacity = 1;
         Reload();
     }
+
+    /// <summary>Fetches the pet back when the screen it stood on got smaller or went away.</summary>
+    void OnScreensChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        var box = pet.Box;
+        var area = Forms.Screen.FromHandle(pet.Handle).WorkingArea;
+        Native.Move(pet.Handle, Clamp(box.Left, area.Left, area.Right - box.Width), Clamp(box.Top, area.Top, area.Bottom - box.Height));
+    }, DispatcherPriority.ApplicationIdle);
 
     static void Every(TimeSpan interval, Action action)
     {
@@ -167,9 +186,10 @@ sealed class PetApp : Application
     void PlacePanel()
     {
         var home = pet.Box;
-        var size = panel.Box;
         var area = Forms.Screen.FromHandle(pet.Handle).WorkingArea;
         var gap = (int)(8 * Paint.Dpi(view));
+        dashboard.Height = Math.Min(Dashboard.PanelSize.Height, (area.Height - 2 * gap) / Paint.Dpi(view));
+        var size = panel.Box;
         int right = home.Right + gap, left = home.Left - gap - size.Width;
         var x = right + size.Width <= area.Right - gap ? right : left >= area.Left + gap ? left : Clamp(right, area.Left + gap, area.Right - gap - size.Width);
         var y = Clamp((home.Top + home.Bottom - size.Height) / 2, area.Top + gap, area.Bottom - gap - size.Height);

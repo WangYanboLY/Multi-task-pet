@@ -56,7 +56,10 @@ sealed class Handled
     {
         var current = tasks.GroupBy(task => task.Id).ToDictionary(group => group.Key, group => group.Last());
         var kept = Items.Where(item => !(current.TryGetValue(item.Id, out var task) && HasMovedOn(item, task))).ToList();
-        if (kept.Count != Items.Count) Save(kept);
+        if (kept.Count == Items.Count) return;
+        // Nobody asked for this one, so a file that cannot be written just waits for the next change.
+        try { Save(kept); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>"unknown" can be a browser tab that stopped reporting, which says nothing new.</summary>

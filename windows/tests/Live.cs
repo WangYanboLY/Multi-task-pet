@@ -21,7 +21,9 @@ static class Live
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wide, IntPtr extra);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
 
     static string folder = "";
@@ -133,6 +135,13 @@ static class Live
         Check(Wait(() => PetName().Contains("进行中 2，新回答 5"), 12), "a finished conversation moves from green to yellow");
         Thread.Sleep(1200);
         Picture("5-finished");
+        // "Do not disturb" is on here, so the notification waits in the notification center, which Windows+N opens.
+        const byte windowsKey = 0x5B, n = 0x4E;
+        foreach (var (key, up) in new[] { (windowsKey, 0u), (n, 0u), (n, 2u), (windowsKey, 2u) }) keybd_event(key, 0, up, UIntPtr.Zero);
+        Thread.Sleep(2500);
+        Picture("5-notification");
+        Forms.SendKeys.SendWait("{ESC}");
+        Thread.Sleep(1000);
 
         // Every theme.
         foreach (var (theme, name, key) in new[] { ("线条", "比心兔", "line"), ("简笔彩铅", "柴犬", "pencil"), ("仙侠", "灵狐", "jade"), ("赛博朋克", "滑板客", "tech"), ("像素", "柴犬", "pixel") })
@@ -156,6 +165,13 @@ static class Live
             Move(60, 60);
             Wait(() => Boxes().Count == 1, 5);
         }
+
+        // A screen that shrinks. The pet is pushed out of view first, as if that part of the screen had gone.
+        Native.Move(Windows()[0].Window, area.Right + 500, area.Bottom + 500);
+        PostMessage(new IntPtr(0xFFFF), 0x007E, new IntPtr(32), new IntPtr(area.Width | area.Height << 16));
+        Check(Wait(() => Boxes()[0].Right <= area.Right && Boxes()[0].Bottom <= area.Bottom, 5), "the pet comes back when its part of the screen goes away");
+        Native.Move(Windows()[0].Window, pet.Left, pet.Top);
+        Thread.Sleep(300);
 
         // Dragging.
         PointAtPet();

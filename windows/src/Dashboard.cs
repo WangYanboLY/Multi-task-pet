@@ -41,7 +41,7 @@ sealed class Dashboard : UserControl
     /// taking a field off the screen would interrupt whoever is typing in it.
     /// </summary>
     readonly Border title = new(), lanes = new(), tabs = new(), page = new(), found = new(), message = new();
-    readonly TextBox search = new(), note = new();
+    TextBox search = new(), note = new();
     readonly ScrollViewer scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
     readonly Dictionary<string, bool> open = [];
     readonly Confetti confetti = new();
@@ -58,14 +58,6 @@ sealed class Dashboard : UserControl
         (Width, Height) = (PanelSize.Width, PanelSize.Height);
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
-        search.TextChanged += (_, _) => Fill();
-        note.PreviewKeyDown += (_, e) =>
-        {
-            // Return saves; Shift+Return starts a new line. While an input method is composing, the key belongs to it.
-            if (e.Key != Key.Return || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
-            e.Handled = true;
-            SaveNote();
-        };
         Dress();
     }
 
@@ -118,9 +110,17 @@ sealed class Dashboard : UserControl
     public void Dress()
     {
         kit = new Kit(store.Look.Theme);
-        foreach (var part in new FrameworkElement[] { title, lanes, tabs, page, found, message, search, note, confetti })
-            if (part.Parent is Panel panel) panel.Children.Remove(part);
-            else if (part.Parent is Decorator holder) holder.Child = null;
+        foreach (var part in new FrameworkElement[] { title, lanes, tabs, page, found, message, confetti }) (part.Parent as Panel)?.Children.Remove(part);
+        search = new TextBox { Text = search.Text };
+        search.TextChanged += (_, _) => Fill();
+        note = new TextBox { Text = note.Text };
+        note.PreviewKeyDown += (_, e) =>
+        {
+            // Return saves; Shift+Return starts a new line. While an input method is composing, the key belongs to it.
+            if (e.Key != Key.Return || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+            e.Handled = true;
+            SaveNote();
+        };
         everyConversation = EveryConversation();
         page.Background = Paint.Brush(Colors.Paper);
 

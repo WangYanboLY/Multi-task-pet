@@ -81,11 +81,13 @@ jobs:
           $env:NUGET_PACKAGES = "$env:RUNNER_TEMP\packages"
           dotnet build windows/tests/Tests.csproj -c Release -o tests --nologo -v minimal
           if ($LASTEXITCODE) { exit 1 }
-          python windows/tests/demo.py "$env:RUNNER_TEMP\user" $PID
-          $env:USERPROFILE = "$env:RUNNER_TEMP\user"
+          # Folders and user names are often Chinese and contain spaces.
+          Rename-Item app "桌宠 测试"
+          $env:USERPROFILE = "$env:RUNNER_TEMP\用户 一"
           $env:LOCALAPPDATA = "$env:USERPROFILE\AppData\Local"
           $env:APPDATA = "$env:USERPROFILE\AppData\Roaming"
-          & .\tests\Tests.exe live app windows\tests\demo.py shots
+          python windows/tests/demo.py "$env:USERPROFILE" $PID
+          & .\tests\Tests.exe live "$PWD\桌宠 测试" windows\tests\demo.py shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
