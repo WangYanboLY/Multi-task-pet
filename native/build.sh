@@ -161,6 +161,7 @@ fi
 cp -X "$COLLECTOR_SOURCE" "$CONTENTS/Resources/collector.py"
 cp -X "$SCRIPT_DIR/../collector/topic_context.py" "$CONTENTS/Resources/topic_context.py"
 cp -X "$SCRIPT_DIR/../collector/topic_labels.py" "$CONTENTS/Resources/topic_labels.py"
+cp -X "$SCRIPT_DIR/../collector/triage.py" "$CONTENTS/Resources/triage.py"
 if [[ -f "$SCRIPT_DIR/../README.md" ]]; then
   cp -X "$SCRIPT_DIR/../README.md" "$CONTENTS/Resources/SETUP.md"
 else

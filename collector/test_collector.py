@@ -13,7 +13,7 @@ from collector import Collector, claude_task_progress, claude_terminal_answer, c
 
 
 class CollectorTests(unittest.TestCase):
-    def test_scheduled_codex_target_is_tagged_without_hiding_task(self):
+    def test_scheduled_codex_target_never_asks_for_the_user(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             home = root / "codex"
@@ -48,9 +48,8 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(scheduled_codex_task_ids(home), {"codex:" + target})
             snapshot = Collector(home=root / "out", codex_home=home,
                                  claude_home=root / "claude", desktop_home=root / "desktop").snapshot()
-            self.assertEqual(snapshot["scheduled_task_ids"], ["codex:" + target])
-            self.assertEqual({task["id"] for task in snapshot["tasks"]},
-                             {"codex:" + target, "codex:" + ordinary})
+            self.assertEqual({task["id"]: task.get("lane") for task in snapshot["tasks"]},
+                             {"codex:" + target: None, "codex:" + ordinary: "attention"})
 
     def test_codex_requires_fresh_turn_and_thread(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -102,7 +101,7 @@ class CollectorTests(unittest.TestCase):
             state.close()
             history.close()
 
-    def test_codex_omits_subagents_before_limits_and_exports_old_child_ids(self):
+    def test_codex_omits_subagents_and_keeps_every_unread_answer(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             home = root / "codex"
@@ -144,21 +143,10 @@ class CollectorTests(unittest.TestCase):
             state.close()
             history.close()
 
-            ignored = set()
-            tasks = collect_codex(home, current, ignored)
-            self.assertEqual([item["id"] for item in tasks],
-                             ["codex:top-{}".format(index) for index in range(8)])
+            tasks = collect_codex(home, current)
+            self.assertEqual([item["id"] for item in tasks], ["codex:top-{}".format(index) for index in range(10)])
             self.assertEqual(tasks[0]["title"], "Codex 任务")
-            self.assertEqual(len(ignored), 361)
-            self.assertIn("codex:child-0", ignored)
-            self.assertIn("codex:child-1", ignored)
-            self.assertIn("codex:old-child", ignored)
-
-            snapshot = Collector(home=root / "out", codex_home=home,
-                                 claude_home=root / "claude", desktop_home=root / "desktop").snapshot()
-            self.assertEqual(snapshot["ignored_task_ids"], sorted(ignored))
-            self.assertEqual(json.loads((root / "out" / "tasks.json").read_text())["ignored_task_ids"],
-                             sorted(ignored))
+            self.assertEqual({item["lane"] for item in tasks}, {"answers"})
 
     def test_claude_uses_live_pid_and_does_not_call_idle_complete(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -221,9 +209,10 @@ class CollectorTests(unittest.TestCase):
             records = desktop / "claude-code-sessions" / "a" / "b"
             records.mkdir(parents=True)
             scratch = "/Users/x/Library/Application Support/Claude/scratch-workspaces/a/b/scratch-1"
+            local_id = "local_11111111-1111-1111-1111-111111111111"
             for name, cwd, archived in (("kept", scratch, False), ("hidden", "/Users/x/work", True)):
                 (records / ("local_" + name + ".json")).write_text(json.dumps({
-                    "sessionId": "local_" + name, "cliSessionId": name, "title": "Chat " + name,
+                    "sessionId": local_id, "cliSessionId": name, "title": "Chat " + name,
                     "cwd": cwd, "lastActivityAt": 2000, "isArchived": archived}))
             projects = claude / "projects" / "work"
             projects.mkdir(parents=True)
@@ -236,7 +225,7 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(set(found), {"Title old", "Chat kept", "From the terminal", "Trip"})
             self.assertIsNone(found["Chat kept"]["project"])
             self.assertEqual(found["Title old"]["project"], "thesis")
-            self.assertEqual(found["Chat kept"]["url"], "claude://code/continue?session=local_kept")
+            self.assertEqual(found["Chat kept"]["url"], "claude://code/continue?session=" + local_id)
             saved = json.loads((root / "out" / "conversations.json").read_text())["conversations"]
             self.assertEqual(len(saved), 4)
 
@@ -456,7 +445,11 @@ class CollectorTests(unittest.TestCase):
             self.assertFalse(collector.receive({**event, "answer_revision": "not-a-revision"}))
             self.assertFalse(collector.receive({**event, "answer_revision": str(now_ms() + 60_000)}))
             self.assertTrue(collector.receive({**event, "answer_revision": str(now_ms())}))
-            self.assertNotEqual(collector.snapshot()["tasks"][0]["answer_revision"], first)
+            newer = collector.snapshot()["tasks"][0]
+            self.assertNotEqual(newer["answer_revision"], first)
+            self.assertEqual(newer["lane"], "answers")
+            collector.receive({**event, "answer_revision": newer["answer_revision"], "answer_seen": True})
+            self.assertNotIn("lane", collector.snapshot()["tasks"][0])
 
     def test_claude_progress_counts_explicit_tasks_only(self):
         with tempfile.TemporaryDirectory() as directory:
