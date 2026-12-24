@@ -44,6 +44,7 @@ sealed class PetApp : Application
         tray = new Tray(TogglePicker, Open);
 
         store.Look.Changed += dashboard.Dress;
+        store.Look.Changed += KeepPickerOnScreen;
         view.MouseLeftButtonDown += (_, _) => { if (Mouse.LeftButton == MouseButtonState.Pressed) pet.DragMove(); };
         view.MouseRightButtonUp += (_, _) => TogglePicker();
         view.MouseEnter += (_, _) => view.Notice();
@@ -218,6 +219,16 @@ sealed class PetApp : Application
             : (home.Right + gap + size.Width <= area.Right ? home.Right + gap : home.Left - gap - size.Width, home.Bottom - size.Height);
         Native.Move(picker.Handle, Clamp(x, area.Left + gap, area.Right - gap - size.Width), Clamp(y, area.Top + gap, area.Bottom - gap - size.Height));
         picker.Activate();
+    }
+
+    /// <summary>A taller page grows downward, so the tabs stay where they are while there is room below.</summary>
+    void KeepPickerOnScreen()
+    {
+        if (!picker.IsVisible) return;
+        picker.UpdateLayout();
+        var box = picker.Box;
+        var lowest = Forms.Screen.FromHandle(picker.Handle).WorkingArea.Bottom - (int)(8 * Paint.Dpi(view)) - box.Height;
+        if (box.Top > lowest) Native.Move(picker.Handle, box.Left, lowest);
     }
 
     static int Clamp(int value, int low, int high) => Math.Max(low, Math.Min(value, high));

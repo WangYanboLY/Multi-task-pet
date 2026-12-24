@@ -163,6 +163,8 @@ static class Live
             if (option.Id != "nai") Press(name);
             Thread.Sleep(700);
             Picture($"6-{key}-picker");
+            var shown = Boxes().Last();
+            Check(shown.Top >= area.Top && shown.Bottom <= area.Bottom, $"the whole picker is on the screen ({theme}, {shown.Height} high)");
             Check(File.ReadAllText(Storage.PathOf("look.json")).Contains($"\"{key}\""), $"{theme} is remembered");
             Move(60, 60);
             Click(0x0002, 0x0004);

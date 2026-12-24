@@ -35,14 +35,11 @@ jobs:
         run: '& "dist\Agent Pet\python\python.exe" -m unittest discover -s collector -p "test_*.py"'
       - name: Check the rules and draw every window
         run: |
-          # Fetch the three originals only in the isolated tests folder.
           python windows/tests/demo.py "$env:RUNNER_TEMP\user" $PID
           $env:NUGET_PACKAGES = "$env:RUNNER_TEMP\packages"
           dotnet build windows/tests/Tests.csproj -c Release -o dist/work/tests --nologo -v minimal
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item "dist\Agent Pet\skins" dist\work\tests -Recurse
-          & "dist\Agent Pet\python\python.exe" "dist\work\tests\skins\nai\setup.py"
-          if ($LASTEXITCODE) { exit 1 }
           $env:USERPROFILE = "$env:RUNNER_TEMP\user"
           $env:LOCALAPPDATA = "$env:USERPROFILE\AppData\Local"
           $env:APPDATA = "$env:USERPROFILE\AppData\Roaming"
@@ -90,8 +87,6 @@ jobs:
           $env:LOCALAPPDATA = "$env:USERPROFILE\AppData\Local"
           $env:APPDATA = "$env:USERPROFILE\AppData\Roaming"
           python windows/tests/demo.py "$env:USERPROFILE" $PID
-          & ".\桌宠 测试\python\python.exe" ".\桌宠 测试\skins\nai\setup.py"
-          if ($LASTEXITCODE) { exit 1 }
           & .\tests\Tests.exe live "$PWD\桌宠 测试" windows\tests\demo.py shots
       - uses: actions/upload-artifact@v4
         if: always()

@@ -38,7 +38,7 @@ open "$HOME/Applications/Agent Pet.app"
 
 鼠标移到哪个圆圈，面板就打开哪一栏；面板里 GPT 与 Claude 两栏的数字相加，等于圆圈上的数字。一条对话只会在一栏里，后两栏的每条都写明为什么要你看。
 
-右键点桌宠可以切换主题和角色。内置的像素、线条和简笔彩铅三个主题共有 42 只宠物。像素组有 24 只，另外两组各有 9 只，每只都有睡觉、发现你和开心三个姿势。每个主题都会记住上次选的角色。
+右键点桌宠可以切换主题和角色。四个内置主题共有 43 只桌宠。像素有 24 只，线条和简笔彩铅各有 9 只，奶龙有 1 只。每个主题都会记住上次选的角色。
 
 ### 奶龙任务图
 
@@ -50,7 +50,7 @@ open "$HOME/Applications/Agent Pet.app"
 | 没有新回答，有进行中或待处理的任务 | 原版奶龙 |
 | 三项计数都为零 | 绿眼小嘴的奶蛋 |
 
-原图来自独立项目，公开源码和 Windows 下载包仅附来源和校验值。确认有权使用后，Mac 用户在仓库根目录运行 `python3 skins/nai/setup.py` 再运行上面的构建命令。Windows 用户在解压目录运行一次 `Nai-Setup.cmd`，重新启动后右键选择「奶龙」。如果图片已随个人安装包放好，直接选择即可。获取图片只访问对应的 GitHub 原始文件，日常使用无需联网。
+三张图片随 Mac 和 Windows 版一起提供，右键选择「奶龙」就能用，不用另外下载，也不联网。图片来自文末致谢里的独立项目，来源和校验值记在 `skins/nai/sources.json`，权利说明见 `skins/nai/NOTICE.txt`。
 
 旧的「奶龙」自定义主题如果只含「原版奶龙」「哈哈大笑的奶龙」「奶蛋」三个目录，会自动合并为这一项，原文件保留。其他自选图片照常显示。
 
@@ -134,7 +134,7 @@ Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变
 
 ## 致谢
 
-感谢三张静态任务图的来源项目。图片和角色的权利归各自权利人所有，项目的 MIT 许可仅适用于项目代码。本项目与相关权利人及 OpenAI 无隶属或赞助关系。请查阅[上游的素材使用说明](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/ASSET-USAGE.md)。
+感谢三张静态任务图的来源项目，图片按原样随应用附带。图片和角色的权利归各自权利人所有，本项目的 MIT 许可仅适用于项目代码，不为这些图片授权。本项目与相关权利人及 OpenAI 无隶属或赞助关系。请查阅[上游的素材使用说明](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/ASSET-USAGE.md)。
 
 - [原版奶龙 · convaxai/desk-dragon-pet](https://github.com/convaxai/desk-dragon-pet/blob/f9eb70b924fd73842178e8a6a76181adc1c2a261/skins/nailong/idle.png)
 - [捧腹奶蛙 · Tomorins/nailong-codex-pet](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png)
@@ -150,4 +150,4 @@ Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变
 
 ## 许可证
 
-MIT，见仓库根目录的 `LICENSE`。
+MIT，见仓库根目录的 `LICENSE`。第三方图片除外，见 `skins/nai/NOTICE.txt`。

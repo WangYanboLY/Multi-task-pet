@@ -16,7 +16,7 @@ sealed class LookPicker : UserControl
     public LookPicker(Look look)
     {
         this.look = look;
-        (Width, Height) = (536, 432);
+        Width = 536;
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
         look.Changed += Build;
@@ -53,8 +53,10 @@ sealed class LookPicker : UserControl
         (tabs.Height, tabs.Margin) = (46, new Thickness(14, 0, 14, 0));
         Panel.SetZIndex(tabs, 1);
 
-        FrameworkElement cells = pets.Count == 1 && pets[0] is StatusPet icons
-            ? StatusGallery(kit, icons) : PetGrid(kit);
+        // The three task pictures stand in a single row, and their page is only as tall as that.
+        var icons = pets.Count == 1 ? pets[0] as StatusPet : null;
+        Height = icons == null ? 432 : double.NaN;
+        var cells = icons == null ? PetGrid(kit) : StatusGallery(kit, icons);
         var top = kit.Rule();
         top.VerticalAlignment = VerticalAlignment.Top;
         var page = new Grid { Background = Paint.Brush(colors.Paper), Children = { cells, top } };
@@ -63,35 +65,25 @@ sealed class LookPicker : UserControl
         Content = new WindowFrame(kit.Theme, new DockPanel { Children = { titleBar, tabs, page } });
     }
 
-    UIElement StatusCard(Kit kit, ImageSource image, string name, string caption, Color color)
+    UIElement StatusCard(Kit kit, ImageSource image, string name)
     {
         var title = kit.Text(name, kit.Colors.Ink, true, 1.15);
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        var label = new Border
-        {
-            Background = Paint.Brush(color), CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 4, 12, 4),
-            HorizontalAlignment = HorizontalAlignment.Center, Child = kit.Text(caption, kit.Colors.Ink, true)
-        };
         return new Border
         {
             Background = Paint.Brush(kit.Colors.Card), Margin = new Thickness(5, 0, 5, 0),
-            CornerRadius = new CornerRadius(20), Padding = new Thickness(0, 16, 0, 16),
-            Child = Kit.Column(8, PetArt.StatusIcon(image, 92), title, label)
+            CornerRadius = new CornerRadius(20), Padding = new Thickness(0, 14, 0, 14),
+            Child = Kit.Column(8, PetArt.StatusIcon(image, 98), title)
         };
     }
 
     FrameworkElement StatusGallery(Kit kit, StatusPet icons)
     {
-        var header = kit.Text("同一只桌宠，随任务状态切换", kit.Colors.Ink, true, 1.25);
-        var note = kit.Text("有未读回答时，优先显示奶蛙。", kit.Colors.Muted);
-        header.HorizontalAlignment = note.HorizontalAlignment = HorizontalAlignment.Center;
-        var cards = new UniformGrid { Columns = 3, Margin = new Thickness(9, 0, 9, 0) };
-        cards.Children.Add(StatusCard(kit, icons.Active, "原版奶龙", "有任务", kit.Colors.Running));
-        cards.Children.Add(StatusCard(kit, icons.Answers, "捧腹奶蛙", "有新回答", kit.Colors.Answers));
-        cards.Children.Add(StatusCard(kit, icons.Quiet, "绿眼奶蛋", "空闲", kit.Colors.Desk));
-        var gallery = Kit.Column(22, header, cards, note);
-        gallery.VerticalAlignment = VerticalAlignment.Center;
-        return gallery;
+        var cards = new UniformGrid { Columns = 3, Margin = new Thickness(9, 14, 9, 14) };
+        cards.Children.Add(StatusCard(kit, icons.Active, "原版奶龙"));
+        cards.Children.Add(StatusCard(kit, icons.Answers, "捧腹奶蛙"));
+        cards.Children.Add(StatusCard(kit, icons.Quiet, "绿眼奶蛋"));
+        return cards;
     }
 
     FrameworkElement PetGrid(Kit kit)

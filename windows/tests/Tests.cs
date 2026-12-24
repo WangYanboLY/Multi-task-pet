@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -121,6 +122,12 @@ static class Tests
         var icons = new[] { pet.Active, pet.Answers, pet.Quiet };
         Check(icons.Distinct().Count() == 3 && icons.All(icon => icon is CroppedBitmap && icon.IsFrozen
             && icon.PixelWidth > 0 && icon.PixelHeight > 0), "three distinct static status icons load with their viewports");
+        var shipped = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skins", "nai");
+        var sources = File.ReadAllText(Path.Combine(shipped, "sources.json"));
+        using var sha = SHA256.Create();
+        Check(new[] { "active", "answers", "quiet" }.All(name => sources.Contains(BitConverter.ToString(
+            sha.ComputeHash(File.ReadAllBytes(Path.Combine(shipped, "family", name + ".png")))).Replace("-", "").ToLowerInvariant())),
+            "the three task pictures ship with the app and match their recorded sources");
         Check(pet.Select(0, 0, 0) == pet.Quiet && pet.Select(2, 0, 0) == pet.Active
             && pet.Select(0, 0, 3) == pet.Active && pet.Select(2, 0, 3) == pet.Active,
             "only empty task counts show the quiet icon");
@@ -160,6 +167,16 @@ static class Tests
         store.Look.Changed += dashboard.Dress;
         var picker = new LookPicker(store.Look);
         foreach (var theme in store.Look.Themes) Render(theme, theme.Id);
+
+        // The task page shows its pictures with their names and explains nothing.
+        var tasks = store.Look.Themes.Single(theme => theme.Id == "nai");
+        store.Look.Choose(tasks);
+        Save(picker, 1, folder, "nai-picker");
+        var words = Parts(picker).OfType<Label>().Select(label => label.Text).ToList();
+        Check(words.OrderBy(word => word, StringComparer.Ordinal).SequenceEqual(store.Look.Themes.Select(theme => theme.Name)
+            .Concat(new[] { tasks.Pets[0].Name, "原版奶龙", "捧腹奶蛙", "绿眼奶蛋" }).OrderBy(word => word, StringComparer.Ordinal)),
+            "the task page holds nothing but the title, the tabs and three names");
+        Check(picker.ActualHeight is > 260 and < 320, $"the task page is only as tall as its row, {picker.ActualHeight:0}");
 
         // Add only static artwork after drawing the default picker, then exercise the normal refresh path.
         var line = store.Look.Themes.Single(theme => theme.Id == "line");

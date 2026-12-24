@@ -10,7 +10,7 @@
 
 鼠标移到哪个圆圈，面板就打开哪一栏；面板里 GPT 与 Claude 两栏的数字相加，等于圆圈上的数字。已处理的对话和定时对话不计入“新回答”和“需要处理”。
 
-右键点桌宠，或点菜单栏里的猫脸图标，可以选主题和桌宠。内置“像素”和“线条”两个主题，每个主题 9 只，各自记住上次选的那只。
+右键点桌宠，或点菜单栏里的猫脸图标，可以选主题和桌宠。内置像素、线条、简笔彩铅和奶龙四个主题，各自记住上次选的那只。奶龙主题只有一只桌宠，三张静态图片随任务计数切换。
 
 也可以用自己的图片做主题：把透明底 PNG 放进 `~/.agent-pet/skins/<主题>/<桌宠>/`，每只至少一张 `idle.png`，可选 `blink.png`、`sleep.png`、`hop.png`，脚贴图片底边。放好后右键打开面板就能看到。
 
@@ -31,7 +31,7 @@
 open "$HOME/Applications/Agent Pet.app"
 ```
 
-脚本将相邻的 `collector/collector.py` 放入应用的 `Contents/Resources`。启动应用时会启动采集器；退出应用时会结束它启动的采集器进程。应用不会设置开机自启。
+脚本将相邻的 `collector` 和 `skins` 放入应用的 `Contents/Resources`，奶龙主题的三张图片也在内，不用另外下载。启动应用时会启动采集器；退出应用时会结束它启动的采集器进程。应用不会设置开机自启。
 
 构建脚本默认放到本机 `~/Applications`，避免源码位于 iCloud 同步目录时同步附加信息影响签名校验。可用 `AGENT_PET_OUTPUT_BUNDLE` 指定其他输出位置。
 
@@ -67,6 +67,6 @@ Claude 和 ChatGPT 网页聊天仅覆盖已打开且安装浏览器伴侣的 Chr
 
 ## 主题与桌宠
 
-像素桌宠在 `PetSkins.swift`，每款是一张 32×23 的字符图，一个字符是一个像素：`#` 为描边，空格为透明，其余字母对应该款自己的颜色表；`eyes` 标出眼睛的位置，用来闭眼，`bend` 是呼气时收起的那一行。线条桌宠在 `LinePets.swift`，用 `LineBrush.swift` 的笔画在 114×84 的画布上绘制。图片主题由 `PetFigure.swift` 的 `PictureSkins` 读取。三者都经 `PetFigure` 站在同一条地面上，因此窗口大小、头顶圆圈和拖动不受影响。
+像素桌宠在 `PetSkins.swift`，每款是一张 32×23 的字符图，一个字符是一个像素：`#` 为描边，空格为透明，其余字母对应该款自己的颜色表；`eyes` 标出眼睛的位置，用来闭眼，`bend` 是呼气时收起的那一行。其余主题都是图片，列在 `skins/skins.json`，由 `SkinLibrary.swift` 读取；带 `statusIcons` 的桌宠按任务计数选图。它们都经 `PetFigure` 站在同一条地面上，因此窗口大小、头顶圆圈和拖动不受影响。
 
-主题在 `PanelTheme.swift`：一种画法、一组颜色和最多 9 只桌宠。面板的按钮、卡片、勾选框等零件在 `PanelKit.swift`，会按当前主题的画法绘制自己。像素文字由 `PixelText.swift` 用系统自带的点阵字绘制：中文取 GB18030 Bitmap 的 16 px 字形，英文和数字取 Geneva 的 14 px 字形，一个字体像素对应 1 pt。
+主题在 `PanelTheme.swift`：一种画法、一组颜色和一组桌宠。面板的按钮、卡片、勾选框等零件在 `PanelKit.swift`，会按当前主题的画法绘制自己。像素文字由 `PixelText.swift` 用系统自带的点阵字绘制：中文取 GB18030 Bitmap 的 16 px 字形，英文和数字取 Geneva 的 14 px 字形，一个字体像素对应 1 pt。

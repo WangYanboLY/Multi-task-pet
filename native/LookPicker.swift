@@ -1,9 +1,15 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Themes along the top, the chosen theme's pets below.
 struct LookPicker: View {
     static let size = NSSize(width: 536, height: 432)
+
+    /// The three task pictures stand in a single row.
+    static func size(for theme: PanelTheme) -> NSSize {
+        NSSize(width: size.width, height: theme.showsTasks ? 296 : size.height)
+    }
 
     @ObservedObject var look: PetLook
     let onQuit: () -> Void
@@ -16,7 +22,7 @@ struct LookPicker: View {
                 titleBar
                 themes
                 Group {
-                    if theme.pets.count == 1, case .status = look.pet.art {
+                    if theme.showsTasks {
                         statusGallery
                     } else {
                         pets
@@ -29,7 +35,7 @@ struct LookPicker: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: Self.size(for: theme).width, height: Self.size(for: theme).height)
     }
 
     private var titleBar: some View {
@@ -96,31 +102,31 @@ struct LookPicker: View {
     }
 
     private var statusGallery: some View {
-        VStack(spacing: 22) {
-            PanelText("同一只桌宠，随任务状态切换", bold: true, scale: 1.25)
-            HStack(spacing: 10) {
-                preview(.active, "原版奶龙", "有任务", theme.colors.running)
-                preview(.answers, "捧腹奶蛙", "有新回答", theme.colors.answers)
-                preview(.quiet, "绿眼奶蛋", "空闲", theme.colors.desk)
-            }
-            PanelText("有未读回答时，优先显示奶蛙。")
-                .foregroundStyle(theme.colors.muted)
+        HStack(spacing: 10) {
+            preview(.active, "原版奶龙")
+            preview(.answers, "捧腹奶蛙")
+            preview(.quiet, "绿眼奶蛋")
         }
         .foregroundStyle(theme.colors.ink)
     }
 
-    private func preview(_ status: TaskIcon, _ name: String, _ label: String, _ color: Color) -> some View {
+    private func preview(_ status: TaskIcon, _ name: String) -> some View {
         VStack(spacing: 8) {
-            PetFigure(pet: look.pet, scale: 1.12, status: status)
+            PetFigure(pet: look.pet, scale: 1.2, status: status)
             PanelText(name, bold: true, scale: 1.15)
-            PanelText(label, bold: true)
-                .padding(.horizontal, 12).padding(.vertical, 4)
-                .background(color, in: Capsule())
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
         .background(theme.colors.card, in: RoundedRectangle(cornerRadius: 20))
         .accessibilityElement(children: .combine)
+    }
+}
+
+private extension PanelTheme {
+    /// One pet whose picture follows the task counts.
+    var showsTasks: Bool {
+        guard pets.count == 1, case .status = pets[0].art else { return false }
+        return true
     }
 }
 
@@ -252,6 +258,7 @@ final class LookMenu: NSObject {
     private let look: PetLook
     private let panel: NSPanel
     private var clickMonitors: [Any] = []
+    private var themeChange: AnyCancellable?
 
     var isOpen: Bool { panel.isVisible }
 
@@ -265,19 +272,28 @@ final class LookMenu: NSObject {
         item.button?.setAccessibilityLabel("Agent Pet 皮肤和主题")
         item.button?.target = self
         item.button?.action = #selector(toggleBelowIcon)
+        // A shorter page ends higher up, so the tabs stay where they are.
+        themeChange = look.$theme.sink { [weak self] theme in
+            guard let self, self.isOpen else { return }
+            let size = LookPicker.size(for: theme), frame = self.panel.frame
+            guard size != frame.size else { return }
+            self.place(at: NSPoint(x: frame.minX, y: frame.maxY - size.height), size: size, on: self.panel.screen)
+        }
     }
 
     @objc private func toggleBelowIcon() {
         if isOpen { close(); return }
         guard let button = item.button, let window = button.window else { return }
         let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let size = LookPicker.size
+        look.reloadThemes()
+        let size = LookPicker.size(for: look.theme)
         open(at: NSPoint(x: icon.midX - size.width / 2, y: icon.minY - size.height - 4), on: window.screen)
     }
 
     /// Opens on whichever side of the pet has room, standing on the same ground.
     func toggle(beside pet: NSRect) {
         if isOpen { close(); return }
+        look.reloadThemes()
         let screen = NSScreen.screens.first { $0.frame.contains(NSPoint(x: pet.midX, y: pet.midY)) }
         let width = LookPicker.size.width
         let fitsRight = pet.maxX + 8 + width <= (screen ?? NSScreen.main)?.visibleFrame.maxX ?? .infinity
@@ -285,12 +301,7 @@ final class LookMenu: NSObject {
     }
 
     private func open(at origin: NSPoint, on screen: NSScreen?) {
-        look.reloadThemes()
-        let size = LookPicker.size
-        let visible = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(origin: origin, size: size)
-        panel.setFrame(NSRect(x: min(max(origin.x, visible.minX + 8), visible.maxX - size.width - 8).rounded(),
-                              y: min(max(origin.y, visible.minY + 8), visible.maxY - size.height).rounded(),
-                              width: size.width, height: size.height), display: true)
+        place(at: origin, size: LookPicker.size(for: look.theme), on: screen)
         panel.orderFrontRegardless()
         clickMonitors = [
             NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -309,6 +320,14 @@ final class LookMenu: NSObject {
                 return event
             }
         ].compactMap { $0 }
+    }
+
+    /// Keeps the whole picker on the screen.
+    private func place(at origin: NSPoint, size: NSSize, on screen: NSScreen?) {
+        let visible = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(origin: origin, size: size)
+        panel.setFrame(NSRect(x: min(max(origin.x, visible.minX + 8), visible.maxX - size.width - 8).rounded(),
+                              y: min(max(origin.y, visible.minY + 8), visible.maxY - size.height).rounded(),
+                              width: size.width, height: size.height), display: false)
     }
 
     func close() {
