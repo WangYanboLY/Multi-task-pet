@@ -9,7 +9,7 @@
       "pets": [
         {"id": "dog", "name": "趴趴狗"}, {"id": "penguin", "name": "胖企鹅"}, {"id": "cat", "name": "懒懒猫"},
         {"id": "bunny", "name": "比心兔"}, {"id": "bear", "name": "蜂蜜熊"}, {"id": "duck", "name": "小花鸭"},
-        {"id": "axolotl", "name": "耳麦六角恐龙"}, {"id": "mouse", "name": "小老鼠"}, {"id": "lamb", "name": "云朵羊"}
+        {"id": "jellyfish", "name": "耳麦水母"}, {"id": "mouse", "name": "小老鼠"}, {"id": "lamb", "name": "云朵羊"}
       ]
     },
     {
@@ -34,18 +34,6 @@
         {"id": "fox", "name": "灵狐"}, {"id": "crane", "name": "仙鹤"}, {"id": "qilin", "name": "小麒麟"},
         {"id": "tortoise", "name": "玄龟"}, {"id": "deer", "name": "白鹿"}, {"id": "dragon", "name": "小青龙"},
         {"id": "rabbit", "name": "玉兔"}, {"id": "sword", "name": "剑灵"}, {"id": "gourd", "name": "葫芦精"}
-      ]
-    },
-    {
-      "id": "tech", "name": "赛博朋克", "shape": "tech",
-      "colors": {
-        "desk": "#E3E8F6", "paper": "#F8FAFE", "card": "#FFFFFF", "ink": "#2F3354", "muted": "#7A80A0",
-        "running": "#7FE3C8", "answers": "#FFD479", "attention": "#FF9A94", "laneInk": "#2F3354"
-      },
-      "pets": [
-        {"id": "cat", "name": "耳机猫"}, {"id": "shiba", "name": "柴犬"}, {"id": "penguin", "name": "企鹅"},
-        {"id": "fox", "name": "狐狸"}, {"id": "rabbit", "name": "兔子"}, {"id": "panda", "name": "熊猫"},
-        {"id": "owl", "name": "猫头鹰"}, {"id": "dragon", "name": "小龙"}, {"id": "octopus", "name": "章鱼"}
       ]
     }
   ]

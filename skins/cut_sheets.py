@@ -4,9 +4,10 @@
     python3 skins/cut_sheets.py <theme id> <folder with coords.json and its sheets>
 
 coords.json lists nine [x, y, width, height] boxes per sheet: three pets, each
-sleeping, noticing you and happy. The pets follow the order in skins.json. Every
-pose keeps the scale it was drawn at, stands on the bottom edge of the picture and
-has its feet in the middle, so changing the pose never makes a pet jump.
+sleeping, noticing you and happy. The pets follow the order in skins.json. A whole
+theme shares one scale, small enough for its tallest drawing. Every pose stands on
+the bottom edge with its feet in the middle, so changing the pose never makes a pet
+jump.
 """
 
 import json
@@ -22,6 +23,7 @@ from scipy.spatial import cKDTree
 HERE = Path(__file__).resolve().parent
 CANVAS = (480, 360)
 SCALE = 0.9
+MARGIN = 2
 
 
 def clean(picture):
@@ -40,15 +42,22 @@ def solid(picture):
     return np.array(picture)[..., 3] >= 128
 
 
-def stand(picture, beside=None):
+def scale_for(drawings):
+    """One scale that lets every drawing fit on the canvas."""
+    height = max(np.ptp(np.flatnonzero(solid(drawing).any(1))) + 1 for drawing in drawings)
+    width = max(np.ptp(np.flatnonzero(solid(drawing).any(0))) + 1 for drawing in drawings)
+    return min(SCALE, (CANVAS[0] - 2 * MARGIN) / width, (CANVAS[1] - 2 * MARGIN) / height)
+
+
+def stand(picture, scale, beside=None):
     """Place the drawing on the canvas: feet in the middle, or in step with another pose."""
-    picture = picture.resize([round(length * SCALE) for length in picture.size], Image.LANCZOS)
+    picture = picture.resize([round(length * scale) for length in picture.size], Image.LANCZOS)
     mask = solid(picture)
     rows, columns = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
     top, bottom = CANVAS[1] - rows[-1] - 1, rows[-1] + 1
     feet = np.flatnonzero(mask[bottom - max(1, round((bottom - rows[0]) * 0.06)):bottom].any(0))
     # Long tails and ears may not fit when the feet are centered.
-    lowest, highest = 2 - columns[0], CANVAS[0] - 3 - columns[-1]
+    lowest, highest = MARGIN - columns[0], CANVAS[0] - MARGIN - 1 - columns[-1]
     left = min(max(round(CANVAS[0] / 2 - (feet[0] + feet[-1] + 1) / 2), lowest), highest)
 
     def placed(left):
@@ -90,10 +99,11 @@ def main(theme_id, folder):
         sys.exit("{} boxes for {} pets".format(len(boxes), len(pets)))
     sheets = {sheet: Image.open(folder / (sheet + ".png")).convert("RGBA") for sheet, _ in boxes}
     drawings = [clean(sheets[sheet].crop((x, y, x + width, y + height))) for sheet, (x, y, width, height) in boxes]
+    scale = scale_for(drawings)
     for index, pet in enumerate(pets):
         sleep, idle, hop = drawings[index * 3:index * 3 + 3]
-        idle = stand(idle)
-        for pose, picture in (("sleep", stand(sleep)), ("idle", idle), ("hop", stand(hop, beside=idle))):
+        idle = stand(idle, scale)
+        for pose, picture in (("sleep", stand(sleep, scale)), ("idle", idle), ("hop", stand(hop, scale, beside=idle))):
             save(picture, HERE / theme_id / pet / (pose + ".png"))
 
 
