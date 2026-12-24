@@ -1,0 +1,95 @@
+name: Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, windows]
+    paths:
+      - .github/workflows/windows.yml
+      - collector/**
+      - native/PanelTheme.swift
+      - native/PetSkins.swift
+      - native/build.sh
+      - skins/**
+      - windows/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: .\windows\build.ps1
+      - name: Test the collector with the Python that ships
+        run: '& "dist\Agent Pet\python\python.exe" -m unittest discover -s collector -p "test_*.py"'
+      - name: Check the rules and draw every window
+        run: |
+          python windows/tests/demo.py "$env:RUNNER_TEMP\user" $PID
+          $env:NUGET_PACKAGES = "$env:RUNNER_TEMP\packages"
+          dotnet build windows/tests/Tests.csproj -c Release -o dist/work/tests --nologo -v minimal
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item "dist\Agent Pet\skins" dist\work\tests -Recurse
+          $env:USERPROFILE = "$env:RUNNER_TEMP\user"
+          $env:LOCALAPPDATA = "$env:USERPROFILE\AppData\Local"
+          $env:APPDATA = "$env:USERPROFILE\AppData\Roaming"
+          & "dist\Agent Pet\python\python.exe" "dist\Agent Pet\collector\collector.py" --once
+          & dist\work\tests\Tests.exe draw shots\drawn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Agent-Pet-Windows
+          path: dist/Agent Pet
+
+  # A real desktop, used with a real pointer.
+  live:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Agent-Pet-Windows
+          path: app
+      - name: Use the app
+        run: |
+          # Windows 11 greets a new user with a full-screen question, and the runner's own window covers the desktop.
+          Get-Process UserOOBEBroker, WWAHost, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          $env:NUGET_PACKAGES = "$env:RUNNER_TEMP\packages"
+          dotnet build windows/tests/Tests.csproj -c Release -o tests --nologo -v minimal
+          if ($LASTEXITCODE) { exit 1 }
+          # Folders and user names are often Chinese and contain spaces.
+          Rename-Item app "桌宠 测试"
+          $env:USERPROFILE = "$env:RUNNER_TEMP\用户 一"
+          $env:LOCALAPPDATA = "$env:USERPROFILE\AppData\Local"
+          $env:APPDATA = "$env:USERPROFILE\AppData\Roaming"
+          python windows/tests/demo.py "$env:USERPROFILE" $PID
+          & .\tests\Tests.exe live "$PWD\桌宠 测试" windows\tests\demo.py shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-${{ matrix.os }}
+          path: shots

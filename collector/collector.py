@@ -25,6 +25,9 @@ import triage
 from topic_context import topic_contexts
 from topic_labels import TopicLabels
 
+if os.name == "nt":
+    import windows
+
 
 PORT = 56987
 POLL_SECONDS = 3
@@ -67,6 +70,8 @@ def safe_json(path):
 
 
 def pid_alive(pid):
+    if os.name == "nt":
+        return windows.pid_alive(pid)
     try:
         os.kill(int(pid), 0)
         return True
@@ -97,7 +102,7 @@ def clean_title(value, fallback):
 def read_sqlite(path, query, params=()):
     if not path.is_file():
         return []
-    uri = "file:{}?mode=ro".format(path.as_posix())
+    uri = path.absolute().as_uri() + "?mode=ro"
     connection = None
     try:
         connection = sqlite3.connect(uri, uri=True, timeout=1)
@@ -670,10 +675,20 @@ def atomic_json(path, value):
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(value, handle, ensure_ascii=False, separators=(",", ":"))
             handle.write("\n")
-        os.replace(temporary, path)
+        replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def replace(source, target):
+    """Windows refuses while another program, such as a virus scanner, has the target open for a moment."""
+    for _ in range(20):
+        try:
+            return os.replace(source, target)
+        except PermissionError:
+            time.sleep(0.05)
+    os.replace(source, target)
 
 
 class Collector:
@@ -682,13 +697,19 @@ class Collector:
         self.home = Path(home or os.environ.get("AGENT_PET_HOME") or user_home / ".agent-pet")
         self.codex_home = Path(codex_home or os.environ.get("AGENT_PET_CODEX_HOME") or user_home / ".codex")
         self.claude_home = Path(claude_home or os.environ.get("AGENT_PET_CLAUDE_HOME") or user_home / ".claude")
-        self.desktop_home = Path(desktop_home or os.environ.get("AGENT_PET_CLAUDE_DESKTOP_HOME") or user_home / "Library/Application Support/Claude")
+        self.chosen_desktop_home = desktop_home or os.environ.get("AGENT_PET_CLAUDE_DESKTOP_HOME")
         self.topic_labels = TopicLabels(self.home)
         self.browser = {}
         self.lock = threading.Lock()
         saved = safe_json(self.home / "web-conversations.json")
         self.web_library = saved if isinstance(saved, dict) else {}
         self.library_written = None
+
+    @property
+    def desktop_home(self):
+        if self.chosen_desktop_home:
+            return Path(self.chosen_desktop_home)
+        return windows.claude_desktop_home() if os.name == "nt" else Path.home() / "Library/Application Support/Claude"
 
     def receive(self, value):
         event = validate_web_event(value, now_ms())
@@ -710,7 +731,7 @@ class Collector:
         return True
 
     def write_library(self):
-        """Every conversation this Mac knows about, for the panel's search."""
+        """Every conversation this computer knows about, for the panel's search."""
         with self.lock:
             web = list(self.web_library.values())
         conversations = codex_library(self.codex_home) + claude_library(self.claude_home, self.desktop_home)
@@ -757,7 +778,8 @@ class Collector:
                 tasks.append(task)
         order = {"working": 0, "waiting": 1, "failed": 2, "unknown": 3, "idle": 4, "done": 5}
         tasks.sort(key=lambda task: (order.get(task["status"], 6), task["family"], task["title"]))
-        contexts = topic_contexts(tasks, self.codex_home, self.claude_home)
+        # Without a labeler there is no reason to look at any prompt.
+        contexts = topic_contexts(tasks, self.codex_home, self.claude_home) if self.topic_labels.available else {}
         self.topic_labels.attach(tasks, contexts)
         result = {"generated_at": iso_from_ms(timestamp), "tasks": tasks}
         atomic_json(self.home / "tasks.json", result)
@@ -805,6 +827,29 @@ def make_handler(collector):
     return Handler
 
 
+class LoopbackServer(ThreadingHTTPServer):
+    daemon_threads = True
+    # Windows would let a second collector share the port and take half of the reports.
+    allow_reuse_address = os.name != "nt"
+
+
+def serve(collector):
+    """Listen for the browser companion. None while something else has the port."""
+    try:
+        server = LoopbackServer(("127.0.0.1", PORT), make_handler(collector))
+    except OSError:
+        return None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def is_orphan(parent_pid):
+    if not parent_pid:
+        return False
+    # On Windows a process keeps naming its first parent, even after that has ended.
+    return not pid_alive(parent_pid) if os.name == "nt" else os.getppid() != parent_pid
+
+
 def main():
     parser = argparse.ArgumentParser(description="Local task feed for Agent Pet")
     parser.add_argument("--once", action="store_true", help="write one snapshot and exit")
@@ -815,15 +860,13 @@ def main():
         collector.snapshot()
         collector.write_library()
         return
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(collector))
-    server.daemon_threads = True
-    worker = threading.Thread(target=server.serve_forever, daemon=True)
-    worker.start()
+    server = None
     polls = 0
     try:
-        while True:
-            if args.parent_pid and os.getppid() != args.parent_pid:
-                break
+        while not is_orphan(args.parent_pid):
+            # This computer's own conversations do not depend on the port, so carry on without it.
+            if server is None and polls % LIBRARY_POLLS == 0:
+                server = serve(collector)
             collector.snapshot()
             if polls % LIBRARY_POLLS == 0:
                 collector.write_library()
@@ -832,8 +875,9 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        server.shutdown()
-        server.server_close()
+        if server:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

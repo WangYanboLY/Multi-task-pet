@@ -1,10 +1,13 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import time
 import unittest
 
 from topic_labels import TopicLabels, _clean_label
+
+mac_only = unittest.skipIf(os.name == "nt", "the labeler is a Mac program")
 
 
 class TopicLabelTests(unittest.TestCase):
@@ -13,6 +16,7 @@ class TopicLabelTests(unittest.TestCase):
         self.assertIsNone(_clean_label("抱歉，无法概括"))
         self.assertEqual(_clean_label(" 交易系统·数据优化 "), "交易系统·数据优化")
 
+    @mac_only
     def test_async_cache_updates_only_when_content_changes_without_saving_prompts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -65,6 +69,7 @@ class TopicLabelTests(unittest.TestCase):
             labels.attach([task])
             self.assertNotIn("topic_label", task)
 
+    @mac_only
     def test_unavailable_model_does_not_start_one_process_per_task(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
