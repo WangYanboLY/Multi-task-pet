@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Cut a theme's drawn sheets into one picture per pet and pose.
 
-    python3 skins/cut_sheets.py <theme id> <folder with coords.json and its sheets>
+    python3 skins/cut_sheets.py <theme id> <folder with coords.json and its sheets> [scale]
 
 coords.json lists nine [x, y, width, height] boxes per sheet: three pets, each
 sleeping, noticing you and happy. The pets follow the order in skins.json. A whole
-theme shares one scale, small enough for its tallest drawing. Every pose stands on
+theme shares one scale, never too large for its tallest drawing. Every pose stands on
 the bottom edge with its feet in the middle, so changing the pose never makes a pet
 jump.
 """
@@ -42,11 +42,11 @@ def solid(picture):
     return np.array(picture)[..., 3] >= 128
 
 
-def scale_for(drawings):
-    """One scale that lets every drawing fit on the canvas."""
+def scale_for(drawings, wanted):
+    """The wanted scale, or less if a drawing would not fit on the canvas."""
     height = max(np.ptp(np.flatnonzero(solid(drawing).any(1))) + 1 for drawing in drawings)
     width = max(np.ptp(np.flatnonzero(solid(drawing).any(0))) + 1 for drawing in drawings)
-    return min(SCALE, (CANVAS[0] - 2 * MARGIN) / width, (CANVAS[1] - 2 * MARGIN) / height)
+    return min(wanted, (CANVAS[0] - 2 * MARGIN) / width, (CANVAS[1] - 2 * MARGIN) / height)
 
 
 def stand(picture, scale, beside=None):
@@ -90,7 +90,7 @@ def save(picture, path):
     result.save(path, optimize=True, transparency=palette[:, 3].tobytes())
 
 
-def main(theme_id, folder):
+def main(theme_id, folder, scale=SCALE):
     folder = Path(folder)
     manifest = json.loads((HERE / "skins.json").read_text(encoding="utf-8"))
     pets = [pet["id"] for theme in manifest["themes"] if theme["id"] == theme_id for pet in theme["pets"]]
@@ -99,7 +99,7 @@ def main(theme_id, folder):
         sys.exit("{} boxes for {} pets".format(len(boxes), len(pets)))
     sheets = {sheet: Image.open(folder / (sheet + ".png")).convert("RGBA") for sheet, _ in boxes}
     drawings = [clean(sheets[sheet].crop((x, y, x + width, y + height))) for sheet, (x, y, width, height) in boxes]
-    scale = scale_for(drawings)
+    scale = scale_for(drawings, float(scale))
     for index, pet in enumerate(pets):
         sleep, idle, hop = drawings[index * 3:index * 3 + 3]
         idle = stand(idle, scale)
