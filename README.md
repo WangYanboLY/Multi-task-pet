@@ -40,11 +40,27 @@ open "$HOME/Applications/Agent Pet.app"
 
 右键点桌宠可以切换主题和角色。内置的像素、线条和简笔彩铅三个主题共有 42 只宠物。像素组有 24 只，另外两组各有 9 只，每只都有睡觉、发现你和开心三个姿势。每个主题都会记住上次选的角色。
 
+### 奶龙任务图
+
+奶龙主题只有一只桌宠。三张静态图片随任务计数切换，两端规则相同，鼠标悬停不改变图片。
+
+| 任务状态 | 显示图片 |
+| --- | --- |
+| 有未读新回答，优先显示 | 捧腹大笑的奶蛙 |
+| 没有新回答，有进行中或待处理的任务 | 原版奶龙 |
+| 三项计数都为零 | 绿眼小嘴的奶蛋 |
+
+原图来自独立项目，公开源码和 Windows 下载包仅附来源和校验值。确认有权使用后，Mac 用户在仓库根目录运行 `python3 skins/nai/setup.py` 再运行上面的构建命令。Windows 用户在解压目录运行一次 `Nai-Setup.cmd`，重新启动后右键选择「奶龙」。如果图片已随个人安装包放好，直接选择即可。获取图片只访问对应的 GitHub 原始文件，日常使用无需联网。
+
+旧的「奶龙」自定义主题如果只含「原版奶龙」「哈哈大笑的奶龙」「奶蛋」三个目录，会自动合并为这一项，原文件保留。其他自选图片照常显示。
+
+### 其他图片主题
+
 线条主题的窗口有猫耳和胡须，选中宠物时会出现薄荷色贴纸。简笔彩铅主题像一本有雏菊和装订环的手账。自己添加的图片主题会用奶油黄的小店窗框，选中宠物时会出现饼干形的底纹。
 
 要用自己的图片做主题，把透明底 PNG 放进 `~/.agent-pet/skins/<主题>/<桌宠>/`，每只至少一张 `idle.png`，可选 `blink.png`、`sleep.png`、`hop.png`，脚贴图片底边。放好后右键打开面板就能看到。
 
-桌宠会呼吸和眨眼：有对话在跑时呼吸变快，来了新回答会跳两下，连续 20 秒没有对话在跑就睡着，鼠标移上去会醒。系统打开“减弱动态效果”时保持静止。
+普通主题的桌宠会呼吸和眨眼：有对话在跑时呼吸变快，来了新回答会跳两下，连续 20 秒没有对话在跑就睡着，鼠标移上去会醒。系统打开“减弱动态效果”时保持静止。
 
 选定圆圈后，再在 `GPT` 和 `Claude` 之间切换；选的那一栏是空的时会自动换到有内容的一栏。`GPT` 汇集 Codex 与 ChatGPT；`Claude` 汇集 Claude Code、Claude 桌面聊天与 Claude 网页。每条直接显示对话标题，下面是项目名和更新时间；没有选文件夹就开始的对话没有项目名。点一条就打开对话。
 
@@ -89,7 +105,7 @@ Claude 桌面版在你切进或切走一条对话时才记下“看过”。正�
 
 勾选“进行中”或“需要处理”里的一条，会把它移到可折叠的“已处理”；取消勾选即可恢复。勾选“新回答”里的一条表示已经看过，也可以整栏“全部已读”。之后状态变化或来了新回答，会自动恢复显示。
 
-来了新的一条时，桌宠会跳两下并发送 macOS 本地通知，写明标题和原因；启动时已有的不会补发。GPT 和 Claude 的通知各自需要一次系统授权，授权提示会显示为「Agent Pet · GPT」或「Agent Pet · Claude」。点击通知会打开对应的对话。没收到通知时，运行 `"$HOME/Applications/Agent Pet Claude Notifications.app/Contents/MacOS/SourceNotificationHelper" --authorization`（GPT 同理）可以看到系统是否允许。
+来了新的一条时，普通主题的桌宠会跳两下。应用会发送 macOS 本地通知，写明标题和原因；启动时已有的不会补发。GPT 和 Claude 的通知各自需要一次系统授权，授权提示会显示为「Agent Pet · GPT」或「Agent Pet · Claude」。点击通知会打开对应的对话。没收到通知时，运行 `"$HOME/Applications/Agent Pet Claude Notifications.app/Contents/MacOS/SourceNotificationHelper" --authorization`（GPT 同理）可以看到系统是否允许。
 
 网页对话的“更新时间”是浏览器伴侣最近观察到该标签页的时间，不是最后一条消息的发送时间。
 
@@ -118,12 +134,17 @@ Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变
 
 ## 致谢
 
-感谢这些社区桌宠项目。它们是外部独立项目，代码和素材都没有随本项目分发，使用时请以各自的说明和许可为准。
+感谢三张静态任务图的来源项目。图片和角色的权利归各自权利人所有，项目的 MIT 许可仅适用于项目代码。本项目与相关权利人及 OpenAI 无隶属或赞助关系。请查阅[上游的素材使用说明](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/ASSET-USAGE.md)。
+
+- [原版奶龙 · convaxai/desk-dragon-pet](https://github.com/convaxai/desk-dragon-pet/blob/f9eb70b924fd73842178e8a6a76181adc1c2a261/skins/nailong/idle.png)
+- [捧腹奶蛙 · Tomorins/nailong-codex-pet](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png)
+- [绿眼奶蛋 · PytaT5x/nailong_pictures](https://github.com/PytaT5x/nailong_pictures/blob/5d79f482e1f16ea039eed3604b86efeec43e9098/assets/%E5%A5%B6%E8%9B%8B/%E5%9B%BE%E7%89%87/%E6%8A%A0%E5%9B%BE%E7%89%88.png)
+
+也感谢这些社区桌宠项目。
 
 - [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa)
 - [Nitrogen216/awesome_pets](https://github.com/Nitrogen216/awesome_pets)
 - [LynnShaw/naiwa-pet](https://github.com/LynnShaw/naiwa-pet)
-- [convaxai/desk-dragon-pet](https://github.com/convaxai/desk-dragon-pet)
 - [erich207/nailong-codex-pet](https://github.com/erich207/nailong-codex-pet)
 - [sandytruant/codex-pet-naiwa](https://github.com/sandytruant/codex-pet-naiwa)
 

@@ -1,0 +1,14 @@
+{
+  "active": {
+    "url": "https://raw.githubusercontent.com/convaxai/desk-dragon-pet/f9eb70b924fd73842178e8a6a76181adc1c2a261/skins/nailong/idle.png",
+    "sha256": "a5d1e763fb934e25d7674c5eaa4156e4e3e38e554ce7f8573405f0a239690e40"
+  },
+  "answers": {
+    "url": "https://raw.githubusercontent.com/Tomorins/nailong-codex-pet/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png",
+    "sha256": "2a95fd2a6fca65951df203954b6a81827378d5192cea2ef2b92178070e5adf80"
+  },
+  "quiet": {
+    "url": "https://raw.githubusercontent.com/PytaT5x/nailong_pictures/5d79f482e1f16ea039eed3604b86efeec43e9098/assets/%E5%A5%B6%E8%9B%8B/%E5%9B%BE%E7%89%87/%E6%8A%A0%E5%9B%BE%E7%89%88.png",
+    "sha256": "7aefeebe627f7c5b6b216df5fbf19f49642912e68950b0abcf76b6a655e36d67"
+  }
+}

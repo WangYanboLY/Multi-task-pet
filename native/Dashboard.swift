@@ -44,7 +44,7 @@ struct DashboardView: View {
         let overview = Overview(store: store, inbox: inbox, resolutions: resolutions)
         PanelWindow(theme: theme) {
             VStack(spacing: 0) {
-                titleBar
+                titleBar(overview)
                 laneBar(overview)
                 sourceTabs(overview)
                 Group {
@@ -70,11 +70,11 @@ struct DashboardView: View {
 
     // MARK: Header
 
-    private var titleBar: some View {
+    private func titleBar(_ overview: Overview) -> some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 Button(action: onChangeLook) {
-                    PetFigure(pet: look.pet, scale: theme.style == .pixel ? 0.36 : 0.42)
+                    PetFigure(pet: look.pet, scale: theme.style == .pixel ? 0.36 : 0.42, status: overview.taskIcon)
                         .frame(width: theme.style == .pixel ? 43 : 32)
                         .contentShape(Rectangle())
                 }
@@ -191,7 +191,7 @@ struct DashboardView: View {
 
     private func empty(_ text: String) -> some View {
         VStack(spacing: 4) {
-            PetFigure(pet: look.pet, scale: 0.8, pose: PetPose(asleep: true))
+            PetFigure(pet: look.pet, scale: 0.8, pose: PetPose(asleep: true), status: .quiet)
             PanelText(text).foregroundStyle(colors.muted)
         }
         .frame(maxWidth: .infinity)

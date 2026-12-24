@@ -22,6 +22,8 @@ Set-Content "$app\python\python314._pth" 'python314.zip', '.', '..\collector' -E
 Copy-Item "$root\collector\*.py" "$app\collector" -Exclude 'test_*'
 Copy-Item "$root\skins\*" "$app\skins" -Recurse -Exclude '*.py'
 Copy-Item "$root\LICENSE" "$app\LICENSE.txt"
+Copy-Item "$root\skins\nai\setup.py" "$app\skins\nai\setup.py"
+Copy-Item "$PSScriptRoot\Nai-Setup.cmd" "$app\Nai-Setup.cmd"
 
 & "$app\python\python.exe" "$PSScriptRoot\pixels.py" $root "$app\skins\pixel.json"
 if ($LASTEXITCODE) { throw 'The pixel theme was not read' }

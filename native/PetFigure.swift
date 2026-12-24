@@ -17,6 +17,7 @@ struct Pet: Identifiable {
     enum Art {
         case pixel(PetSkin)
         case pictures(PetPictures)
+        case status(TaskIcons)
     }
 
     let id: String
@@ -29,6 +30,7 @@ struct PetFigure: View {
     let pet: Pet
     var scale: CGFloat = 1
     var pose = PetPose()
+    var status: TaskIcon = .active
 
     var body: some View {
         Group {
@@ -43,6 +45,13 @@ struct PetFigure: View {
                     .scaledToFit()
                     .frame(width: 114 * scale, height: 82 * scale, alignment: .bottom)
                     .scaleEffect(x: 1, y: pose.bent ? 0.97 : 1, anchor: .bottom)
+                    .offset(x: -1 * scale, y: 3 * scale)
+            case .status(let icons):
+                Image(nsImage: icons[status])
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 114 * scale, height: 82 * scale, alignment: .bottom)
                     .offset(x: -1 * scale, y: 3 * scale)
             }
         }

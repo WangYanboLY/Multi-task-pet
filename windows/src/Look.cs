@@ -39,6 +39,20 @@ abstract class Pet
     public string Id = "", Name = "";
 }
 
+/// <summary>Static task indicators selected only by the current lane counts.</summary>
+sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource quiet) : Pet
+{
+    public BitmapSource Active { get; } = active;
+    public BitmapSource Answers { get; } = answers;
+    public BitmapSource Quiet { get; } = quiet;
+
+    public BitmapSource Select(Overview overview) =>
+        Select(overview.Count(Lane.Running), overview.Count(Lane.Answers), overview.Count(Lane.Attention));
+
+    public BitmapSource Select(int running, int answers, int attention) =>
+        answers > 0 ? Answers : running > 0 || attention > 0 ? Active : Quiet;
+}
+
 /// <summary>A pet made of colored blocks on a 32 x 23 grid.</summary>
 sealed class PixelPet : Pet
 {
@@ -163,14 +177,25 @@ static class Themes
         [DataMember(Name = "awake")] public List<List<string>>? Awake;
         [DataMember(Name = "asleep")] public List<List<string>>? Asleep;
         [DataMember(Name = "bend")] public int Bend;
+        [DataMember(Name = "statusIcons")] public bool StatusIcons;
+        [DataMember(Name = "iconBounds")] public Dictionary<string, int[]>? IconBounds;
     }
 
     static readonly string Shipped = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skins");
 
+    // Only the exact legacy folder set is superseded. Leave all files on disk.
+    public static string? CurrentId(string? id, List<Theme> bundled)
+    {
+        if (id != "pictures/奶龙" || !bundled.Any(t => t.Id == "nai" && t.Pets.Any(p => p is StatusPet))) return id;
+        var names = Folders(Path.Combine(Storage.PathOf("skins"), "奶龙")).Select(path => Path.GetFileName(path));
+        return new HashSet<string> { "原版奶龙", "哈哈大笑的奶龙", "奶蛋" }.SetEquals(names) ? "nai" : id;
+    }
+
     public static List<Theme> All()
     {
         var themes = Bundled(Shipped, out var customColors).ToList();
-        themes.AddRange(Added(Storage.PathOf("skins"), customColors ?? themes[0].Colors));
+        foreach (var theme in Added(Storage.PathOf("skins"), customColors ?? themes[0].Colors))
+            if (CurrentId(theme.Id, themes) == theme.Id) themes.Add(theme);
         return themes;
     }
 
@@ -189,15 +214,44 @@ static class Themes
         {
             if (entry.Hidden) continue;
             var folder = Path.Combine(root, entry.Id);
+            var pets = entry.Pets.Select(pet => Load(folder, pet)).OfType<Pet>().ToList();
+            if (pets.Count == 0) continue;
             yield return new Theme
             {
                 Id = entry.Id, Name = entry.Name, Colors = Colors(entry.Colors),
                 Shape = Enum.TryParse<Shape>(entry.Shape, true, out var shape) ? shape : Shape.Ink,
-                Pets = entry.Pets.Select(pet => pet.Awake is { } awake
-                    ? new PixelPet { Id = pet.Id, Name = pet.Name, Awake = Blocks(awake), Asleep = Blocks(pet.Asleep ?? awake), Bend = pet.Bend }
-                    : (Pet)new PicturePet(name => Open(Path.Combine(folder, pet.Id, name + ".png"))) { Id = pet.Id, Name = pet.Name }).ToList()
+                Pets = pets
             };
         }
+    }
+
+    static Pet? Load(string folder, PetEntry pet)
+    {
+        if (pet.StatusIcons)
+        {
+            var path = Path.Combine(folder, pet.Id);
+            if (Icon(path, pet, "active") is not { } active || Icon(path, pet, "answers") is not { } answers
+                || Icon(path, pet, "quiet") is not { } quiet) return null;
+            return new StatusPet(active, answers, quiet) { Id = pet.Id, Name = pet.Name };
+        }
+        return pet.Awake is { } awake
+            ? new PixelPet { Id = pet.Id, Name = pet.Name, Awake = Blocks(awake), Asleep = Blocks(pet.Asleep ?? awake), Bend = pet.Bend }
+            : new PicturePet(name => Open(Path.Combine(folder, pet.Id, name + ".png"))) { Id = pet.Id, Name = pet.Name };
+    }
+
+    static BitmapSource? Icon(string path, PetEntry pet, string name)
+    {
+        try
+        {
+            var image = Open(Path.Combine(path, name + ".png"));
+            if (image == null || pet.IconBounds == null || !pet.IconBounds.TryGetValue(name, out var rect)) return image;
+            if (rect is not [int x, int y, int width, int height] || x < 0 || y < 0 || width < 1 || height < 1
+                || x > image.PixelWidth - width || y > image.PixelHeight - height) return null;
+            var crop = new CroppedBitmap(image, new System.Windows.Int32Rect(x, y, width, height));
+            crop.Freeze();
+            return crop;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
     }
 
     /// <summary>The user's own themes: <c>.agent-pet\skins\theme\pet\idle.png</c>.</summary>
@@ -258,7 +312,7 @@ sealed class Look
         catch (Exception error) when (error is IOException or SerializationException or UnauthorizedAccessException) { }
         chosen = saved?.Pets ?? [];
         Themes = AgentPet.Themes.All();
-        Theme = Themes.FirstOrDefault(theme => theme.Id == saved?.Theme) ?? Themes[0];
+        Theme = FindTheme(saved?.Theme);
         Pet = ChosenPet(Theme);
     }
 
@@ -286,9 +340,15 @@ sealed class Look
     public void Refresh()
     {
         Themes = AgentPet.Themes.All();
-        Theme = Themes.FirstOrDefault(theme => theme.Id == Theme.Id) ?? Themes[0];
+        Theme = FindTheme(Theme.Id);
         Pet = ChosenPet(Theme);
         Changed?.Invoke();
+    }
+
+    Theme FindTheme(string? id)
+    {
+        var current = AgentPet.Themes.CurrentId(id, Themes);
+        return Themes.FirstOrDefault(theme => theme.Id == current) ?? Themes[0];
     }
 
     Pet ChosenPet(Theme theme) => theme.Pets.FirstOrDefault(pet => chosen.TryGetValue(theme.Id, out var id) && pet.Id == id) ?? theme.Pets[0];

@@ -99,13 +99,55 @@ static class Tests
         var all = Themes.All();
         Check(all.Select(theme => theme.Id).Take(3).SequenceEqual(new[] { "pixel", "line", "pencil" }),
             "the three core themes stay available");
-        foreach (var theme in all)
+        foreach (var theme in all.Where(theme => theme.Id != "nai"))
         {
             var isComplete = theme.Pets.All(pet => pet is PixelPet { Awake.Count: > 0 }
                 || pet is PicturePet pictures && new[] { new Pose(), new Pose { Asleep = true }, new Pose { Happy = true } }.Select(pictures.For).Distinct().Count(picture => picture != null) == 3);
             Check(isComplete && theme.Pets.Count >= 9, $"{theme.Name}: all {theme.Pets.Count} pets have their pictures");
         }
+        StatusIcons(all);
         Directory.Delete(folder, true);
+    }
+
+    static void StatusIcons(List<Theme> all)
+    {
+        var nai = all.SingleOrDefault(theme => theme.Id == "nai");
+        if (nai is not { Name: "奶龙", Shape: Shape.Honey } || nai.Pets.Count != 1
+            || nai.Pets[0] is not StatusPet { Id: "family", Name: "奶龙" } pet)
+        {
+            Check(false, "one status pet is bundled in the 奶龙 theme");
+            return;
+        }
+        var icons = new[] { pet.Active, pet.Answers, pet.Quiet };
+        Check(icons.Distinct().Count() == 3 && icons.All(icon => icon is CroppedBitmap && icon.IsFrozen
+            && icon.PixelWidth > 0 && icon.PixelHeight > 0), "three distinct static status icons load with their viewports");
+        Check(pet.Select(0, 0, 0) == pet.Quiet && pet.Select(2, 0, 0) == pet.Active
+            && pet.Select(0, 0, 3) == pet.Active && pet.Select(2, 0, 3) == pet.Active,
+            "only empty task counts show the quiet icon");
+        Check(pet.Select(0, 1, 0) == pet.Answers && pet.Select(2, 5, 3) == pet.Answers,
+            "unread answers take priority over work and attention");
+
+        // Rules runs in a fresh AGENT_PET_HOME. Exercise startup and refresh with real saved preferences.
+        var legacy = Path.Combine(Storage.PathOf("skins"), "奶龙");
+        var source = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skins", "line", "dog", "idle.png");
+        var names = new[] { "原版奶龙", "哈哈大笑的奶龙", "奶蛋" };
+        void Add(string name) => File.Copy(source, Path.Combine(Directory.CreateDirectory(Path.Combine(legacy, name)).FullName, "idle.png"));
+        const string previous = "pictures/奶龙";
+        Add(names[0]);
+        Add(names[1]);
+        var look = new Look();
+        look.Choose(look.Themes.Single(theme => theme.Id == previous));
+        Add(names[2]);
+        look.Refresh();
+        Check(look.Theme.Id == "nai" && look.Pet.Id == "family" && look.Themes.All(t => t.Id != previous)
+            && new Look().Theme.Id == "nai", "the exact legacy set maps to the single status pet on refresh and startup");
+        Check(names.All(name => File.Exists(Path.Combine(legacy, name, "idle.png")))
+            && Themes.CurrentId(previous, all.Where(t => t.Id != "nai").ToList()) == previous,
+            "the legacy files are preserved and still work without the bundled theme");
+        Add("自定义");
+        Check(Themes.All().Any(t => t.Id == previous && t.Pets.Count == 4), "a fourth local pet keeps the custom theme available");
+        Directory.Delete(legacy, true);
+        File.Delete(Storage.PathOf("look.json"));
     }
 
     static void Draw(string folder)

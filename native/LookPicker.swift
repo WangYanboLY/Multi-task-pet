@@ -15,7 +15,17 @@ struct LookPicker: View {
             VStack(spacing: 0) {
                 titleBar
                 themes
-                pets
+                Group {
+                    if theme.pets.count == 1, case .status = look.pet.art {
+                        statusGallery
+                    } else {
+                        pets
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(theme.colors.paper)
+                .overlay(alignment: .top) { PanelRule() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -83,10 +93,34 @@ struct LookPicker: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.colors.paper)
-        .overlay(alignment: .top) { PanelRule() }
+    }
+
+    private var statusGallery: some View {
+        VStack(spacing: 22) {
+            PanelText("同一只桌宠，随任务状态切换", bold: true, scale: 1.25)
+            HStack(spacing: 10) {
+                preview(.active, "原版奶龙", "有任务", theme.colors.running)
+                preview(.answers, "捧腹奶蛙", "有新回答", theme.colors.answers)
+                preview(.quiet, "绿眼奶蛋", "空闲", theme.colors.desk)
+            }
+            PanelText("有未读回答时，优先显示奶蛙。")
+                .foregroundStyle(theme.colors.muted)
+        }
+        .foregroundStyle(theme.colors.ink)
+    }
+
+    private func preview(_ status: TaskIcon, _ name: String, _ label: String, _ color: Color) -> some View {
+        VStack(spacing: 8) {
+            PetFigure(pet: look.pet, scale: 1.12, status: status)
+            PanelText(name, bold: true, scale: 1.15)
+            PanelText(label, bold: true)
+                .padding(.horizontal, 12).padding(.vertical, 4)
+                .background(color, in: Capsule())
+        }
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(theme.colors.card, in: RoundedRectangle(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -18,7 +18,8 @@ final class PetLook: ObservableObject {
 
     init() {
         let themes = PanelTheme.all()
-        let theme = themes.first { $0.id == UserDefaults.standard.string(forKey: Self.themeKey) } ?? themes[0]
+        let current = SkinLibrary.currentID(UserDefaults.standard.string(forKey: Self.themeKey))
+        let theme = themes.first { $0.id == current } ?? themes[0]
         self.themes = themes
         self.theme = theme
         pet = Self.pet(in: theme)
@@ -40,7 +41,8 @@ final class PetLook: ObservableObject {
     /// Picks up picture themes added while the app is running.
     func reloadThemes() {
         themes = PanelTheme.all()
-        theme = themes.first { $0.id == theme.id } ?? themes[0]
+        let current = SkinLibrary.currentID(theme.id)
+        theme = themes.first { $0.id == current } ?? themes[0]
         pet = Self.pet(in: theme)
     }
 

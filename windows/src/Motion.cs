@@ -33,20 +33,22 @@ sealed class Motion
     readonly Queue<int> jumps = new();
     int tick, nextBlink = 20, lastAwake, landed = -TicksHappy;
     bool isWorking;
+    readonly DispatcherTimer? timer;
 
     public Motion()
     {
         // Windows' "animation effects" switch keeps the pet still.
         if (!SystemParameters.ClientAreaAnimation) return;
-        var timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(100) };
+        timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(100) };
         timer.Tick += (_, _) => Advance();
         timer.Start();
-        IsMoving = true;
     }
 
     public event Action? Changed;
     public Pose Pose { get; private set; }
-    public bool IsMoving { get; }
+    public bool IsMoving => timer?.IsEnabled == true;
+
+    public void Stop() => timer?.Stop();
 
     public bool IsWorking
     {

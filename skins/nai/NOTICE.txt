@@ -1,0 +1,19 @@
+Agent Pet · 奶龙静态任务图
+
+此主题为非官方的个人使用选项。角色名称、形象与图片归各自权利人所有。
+项目与相关权利人及 OpenAI 没有隶属、合作、授权、赞助或背书关系。
+项目的 MIT 许可仅适用于本项目代码，不为下列第三方图片授予许可。
+使用或分发前请核对上游说明和必要许可，遇权利人异议请停止使用或传播。
+
+原版奶龙 · convaxai/desk-dragon-pet
+https://github.com/convaxai/desk-dragon-pet/blob/f9eb70b924fd73842178e8a6a76181adc1c2a261/skins/nailong/idle.png
+
+捧腹奶蛙 · Tomorins/nailong-codex-pet
+https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png
+
+绿眼奶蛋 · PytaT5x/nailong_pictures
+https://github.com/PytaT5x/nailong_pictures/blob/5d79f482e1f16ea039eed3604b86efeec43e9098/assets/%E5%A5%B6%E8%9B%8B/%E5%9B%BE%E7%89%87/%E6%8A%A0%E5%9B%BE%E7%89%88.png
+
+上游说明
+https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/NOTICE.md
+https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/ASSET-USAGE.md

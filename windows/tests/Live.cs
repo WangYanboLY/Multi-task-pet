@@ -147,6 +147,8 @@ static class Live
         // Check each visible built-in theme in the installed app, finishing on pixel.
         var bundled = Themes.Bundled(Path.Combine(installed, "skins")).ToList();
         Check(bundled.Any(theme => theme.IsPixel), "the built-in pixel theme is available");
+        Check(bundled.Any(theme => theme.Id == "nai" && theme.Pets.Count == 1 && theme.Pets[0] is StatusPet),
+            "the installed app includes the single status pet");
         foreach (var option in bundled.OrderBy(theme => theme.IsPixel))
         {
             var theme = option.Name;
@@ -157,7 +159,8 @@ static class Live
             Click(0x0008, 0x0010);
             Check(Wait(() => Boxes().Count == 2 && Part(theme) != null, 5), $"a right click opens the picker ({theme})");
             Press(theme);
-            Press(name);
+            // The status tab itself selects the pet. Its three pictures are a read-only preview.
+            if (option.Id != "nai") Press(name);
             Thread.Sleep(700);
             Picture($"6-{key}-picker");
             Check(File.ReadAllText(Storage.PathOf("look.json")).Contains($"\"{key}\""), $"{theme} is remembered");

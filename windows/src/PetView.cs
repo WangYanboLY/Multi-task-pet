@@ -19,7 +19,7 @@ sealed class PetView : FrameworkElement
         [(Lane.Running, new(20.5, 22), 21), (Lane.Answers, new(51, 25.5), 29), (Lane.Attention, new(79, 14), 23)];
 
     readonly Store store;
-    readonly Motion motion = new();
+    Motion? motion;
     Pet pet;
     (PixelPet From, int Step)? morph;
     int answers;
@@ -29,7 +29,7 @@ sealed class PetView : FrameworkElement
         this.store = store;
         pet = store.Look.Pet;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-        motion.Changed += InvalidateVisual;
+        if (pet is not StatusPet) StartMotion();
         store.Look.Changed += () =>
         {
             if (pet != store.Look.Pet) ChangeTo(store.Look.Pet);
@@ -53,22 +53,40 @@ sealed class PetView : FrameworkElement
     public void Refresh()
     {
         var overview = store.Overview;
-        motion.IsWorking = overview.Count(Lane.Running) > 0;
-        if (overview.Count(Lane.Answers) > answers) motion.Jump(2);
+        if (motion != null)
+        {
+            motion.IsWorking = overview.Count(Lane.Running) > 0;
+            if (overview.Count(Lane.Answers) > answers) motion.Jump(2);
+        }
         answers = overview.Count(Lane.Answers);
         AutomationProperties.SetName(this, "Agent Pet，" + string.Join("，", Lanes.All.Select(lane => $"{Lanes.Title(lane)} {overview.Count(lane)}")));
         InvalidateVisual();
     }
 
-    public void Notice() => motion.Jump();
+    public void Notice() => motion?.Jump();
+
+    Motion StartMotion()
+    {
+        motion = new Motion { IsWorking = store.Overview.Count(Lane.Running) > 0 };
+        motion.Changed += InvalidateVisual;
+        return motion;
+    }
 
     void ChangeTo(Pet next)
     {
         var from = pet as PixelPet;
         pet = next;
-        if (from == null || next is not PixelPet || !motion.IsMoving)
+        morph = null;
+        if (next is StatusPet)
         {
-            motion.Jump();
+            motion?.Stop();
+            motion = null;
+            return;
+        }
+        var movement = motion ?? StartMotion();
+        if (from == null || next is not PixelPet || !movement.IsMoving)
+        {
+            movement.Jump();
             return;
         }
         morph = (from, 0);
@@ -96,7 +114,7 @@ sealed class PetView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         var density = Unit * Paint.Dpi(this);
-        var pose = motion.Pose;
+        var pose = motion?.Pose ?? default;
         var theme = store.Look.Theme;
         var overview = store.Overview;
         var rise = pose.Lift * 3.5;
@@ -104,12 +122,24 @@ sealed class PetView : FrameworkElement
 
         dc.PushTransform(new ScaleTransform(Unit, Unit));
         dc.PushTransform(new TranslateTransform(0, Snap(Headroom)));
-        var shadow = IsPixel ? Paint.Brush(Paint.Hex(0x2637CB)) : Paint.Brush(theme.Colors.Ink, 0.2);
-        dc.DrawEllipse(shadow, null, new Point(54.5, 118.25), 47.5 - rise, 5.25);
+        if (pet is StatusPet icons)
+        {
+            // One static task indicator. Nothing here depends on a clock or pointer.
+            var image = icons.Select(overview);
+            var fit = 1.14 * Math.Min(114.0 / image.PixelWidth, 82.0 / image.PixelHeight);
+            var w = fit * image.PixelWidth;
+            var h = fit * image.PixelHeight;
+            dc.DrawImage(image, new Rect(54.34 - w / 2, 117.5 - h, w, h));
+        }
+        else
+        {
+            var shadow = IsPixel ? Paint.Brush(Paint.Hex(0x2637CB)) : Paint.Brush(theme.Colors.Ink, 0.2);
+            dc.DrawEllipse(shadow, null, new Point(54.5, 118.25), 47.5 - rise, 5.25);
 
-        dc.PushTransform(IsPixel ? new TranslateTransform(Snap(-1), Snap(32.5 - rise)) : new TranslateTransform(-9.5, 20.6 - rise));
-        PetArt.Draw(dc, pet, pose, IsPixel ? 1 : 1.14, density, true, morph);
-        dc.Pop();
+            dc.PushTransform(IsPixel ? new TranslateTransform(Snap(-1), Snap(32.5 - rise)) : new TranslateTransform(-9.5, 20.6 - rise));
+            PetArt.Draw(dc, pet, pose, IsPixel ? 1 : 1.14, density, true, morph);
+            dc.Pop();
+        }
 
         dc.PushTransform(new TranslateTransform(0, Snap((IsPixel ? 0 : -CircleLift) + (pose.Lift > 0 ? -rise : pose.Bent ? 1 : 0))));
         foreach (var circle in Circles) PetArt.Badge(dc, theme, circle.Lane, overview.Count(circle.Lane), circle.Center, circle.Diameter, density);

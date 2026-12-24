@@ -149,7 +149,7 @@ sealed class Dashboard : UserControl
     {
         shown = Signature();
         var overview = store.Overview;
-        title.Child = TitleBar();
+        title.Child = TitleBar(overview);
         lanes.Child = LaneBar(overview);
         tabs.Child = SourceTabs(overview);
         if (lane is { } one) page.Child = LaneList(one, overview);
@@ -170,9 +170,12 @@ sealed class Dashboard : UserControl
 
     // The top of the panel.
 
-    FrameworkElement TitleBar()
+    FrameworkElement TitleBar(Overview overview)
     {
-        var pet = kit.Plain(new PetPortrait(store.Look.Pet, 0.36) { IsTight = true }, "换皮肤和主题", () => LookWanted?.Invoke());
+        var portrait = store.Look.Pet is StatusPet icons
+            ? PetArt.StatusIcon(icons.Select(overview), 32)
+            : new PetPortrait(store.Look.Pet, 0.36) { IsTight = true };
+        var pet = kit.Plain(portrait, "换皮肤和主题", () => LookWanted?.Invoke());
         pet.ToolTip = "换皮肤和主题";
         var name = new Border
         {
@@ -319,7 +322,9 @@ sealed class Dashboard : UserControl
 
     FrameworkElement Empty(string text)
     {
-        var pet = new PetPortrait(store.Look.Pet, 0.8, new Pose { Asleep = true }) { HorizontalAlignment = HorizontalAlignment.Center };
+        var pet = store.Look.Pet is StatusPet icons
+            ? PetArt.StatusIcon(icons.Quiet, 66)
+            : new PetPortrait(store.Look.Pet, 0.8, new Pose { Asleep = true }) { HorizontalAlignment = HorizontalAlignment.Center };
         var words = kit.Text(text, Colors.Muted);
         words.HorizontalAlignment = HorizontalAlignment.Center;
         var column = Kit.Column(4, pet, words);

@@ -21,15 +21,43 @@ private struct PetView: View {
     @ObservedObject var look: PetLook
     let onHover: (Bool) -> Void
     let onLane: (Lane) -> Void
-    @StateObject private var motion = PetMotion()
-    @State private var answers = 0
 
     var body: some View {
         let overview = Overview(store: store, inbox: inbox, resolutions: resolutions)
-        let pose = motion.pose
+        Group {
+            if case .status = look.pet.art {
+                ZStack(alignment: .topLeading) {
+                    Color.clear
+                    PetFigure(pet: look.pet, scale: 1.14, status: overview.taskIcon)
+                        .offset(x: -9.5, y: 20.6)
+                    badges(overview).offset(y: -Self.lift)
+                }
+                .offset(y: Self.headroom)
+                .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .onHover(perform: onHover)
+                .transaction { $0.animation = nil }
+            } else {
+                MovingFigure(overview: overview, key: look.key, onHover: onHover) { pose in
+                    figure(overview, pose: pose)
+                }
+            }
+        }
+        .accessibilityLabel("Agent Pet，" + Lane.allCases.map { "\($0.title) \(overview.count($0))" }.joined(separator: "，"))
+    }
+
+    private func badges(_ overview: Overview) -> some View {
+        ForEach(Self.circles, id: \.lane) { circle in
+            LaneBadge(lane: circle.lane, count: overview.count(circle.lane), theme: look.theme, diameter: circle.diameter)
+                .onHover { if $0 { onLane(circle.lane) } }
+                .position(circle.center)
+        }
+    }
+
+    private func figure(_ overview: Overview, pose: PetPose) -> some View {
         let rise = CGFloat(pose.lift) * 3.5
         let isPixel = look.theme.style == .pixel
-        ZStack(alignment: .topLeading) {
+        return ZStack(alignment: .topLeading) {
             Color.clear
             Ellipse()
                 .fill(isPixel ? Color(hex: 0x2637CB) : look.theme.colors.ink.opacity(0.2))
@@ -40,12 +68,8 @@ private struct PetView: View {
             } else {
                 PetFigure(pet: look.pet, scale: 1.14, pose: pose).stickerEdge().offset(x: -9.5, y: 20.6 - rise)
             }
-            ForEach(Self.circles, id: \.lane) { circle in
-                LaneBadge(lane: circle.lane, count: overview.count(circle.lane), theme: look.theme, diameter: circle.diameter)
-                    .onHover { if $0 { onLane(circle.lane) } }
-                    .position(circle.center)
-            }
-            .offset(y: (isPixel ? 0 : -Self.lift) + (pose.lift > 0 ? -rise : (pose.bent ? 1 : 0)))
+            badges(overview)
+                .offset(y: (isPixel ? 0 : -Self.lift) + (pose.lift > 0 ? -rise : (pose.bent ? 1 : 0)))
             if pose.asleep {
                 PetDream(frame: pose.dream, theme: look.theme).offset(x: isPixel ? 94 : 88, y: isPixel ? 0 : 26)
             }
@@ -53,21 +77,34 @@ private struct PetView: View {
         .offset(y: Self.headroom)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        .onHover { hovering in
-            if hovering { motion.hop() }
-            onHover(hovering)
-        }
-        .onAppear {
-            answers = overview.count(.answers)
-            motion.isWorking = overview.count(.running) > 0
-        }
-        .onChange(of: overview.count(.running)) { motion.isWorking = $0 > 0 }
-        .onChange(of: overview.count(.answers)) { count in
-            if count > answers { motion.hop(times: 2) }
-            answers = count
-        }
-        .onChange(of: look.key) { _ in motion.hop() }
-        .accessibilityLabel("Agent Pet，" + Lane.allCases.map { "\($0.title) \(overview.count($0))" }.joined(separator: "，"))
+    }
+}
+
+/// Only animated themes own a motion clock.
+private struct MovingFigure<Content: View>: View {
+    let overview: Overview
+    let key: String
+    let onHover: (Bool) -> Void
+    let content: (PetPose) -> Content
+    @StateObject private var motion = PetMotion()
+    @State private var answers = 0
+
+    var body: some View {
+        content(motion.pose)
+            .onHover { hovering in
+                if hovering { motion.hop() }
+                onHover(hovering)
+            }
+            .onAppear {
+                answers = overview.count(.answers)
+                motion.isWorking = overview.count(.running) > 0
+            }
+            .onChange(of: overview.count(.running)) { motion.isWorking = $0 > 0 }
+            .onChange(of: overview.count(.answers)) { count in
+                if count > answers { motion.hop(times: 2) }
+                answers = count
+            }
+            .onChange(of: key) { _ in motion.hop() }
     }
 }
 
