@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -56,7 +57,7 @@ sealed class LookPicker : UserControl
         // The three task pictures stand in a single row, and their page is only as tall as that.
         var icons = pets.Count == 1 ? pets[0] as StatusPet : null;
         Height = icons == null ? 432 : double.NaN;
-        var cells = icons == null ? PetGrid(kit) : StatusGallery(kit, icons);
+        var cells = icons == null ? PetGrid(kit) : StatusGallery(icons);
         var top = kit.Rule();
         top.VerticalAlignment = VerticalAlignment.Top;
         var page = new Grid { Background = Paint.Brush(colors.Paper), Children = { cells, top } };
@@ -65,25 +66,21 @@ sealed class LookPicker : UserControl
         Content = new WindowFrame(kit.Theme, new DockPanel { Children = { titleBar, tabs, page } });
     }
 
-    UIElement StatusCard(Kit kit, ImageSource image, string name)
+    static FrameworkElement StatusGallery(StatusPet icons)
     {
-        var title = kit.Text(name, kit.Colors.Ink, true, 1.15);
-        title.HorizontalAlignment = HorizontalAlignment.Center;
-        return new Border
-        {
-            Background = Paint.Brush(kit.Colors.Card), Margin = new Thickness(5, 0, 5, 0),
-            CornerRadius = new CornerRadius(20), Padding = new Thickness(0, 14, 0, 14),
-            Child = Kit.Column(8, PetArt.StatusIcon(image, 98), title)
-        };
-    }
+        var row = new UniformGrid { Columns = 3, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
+        Add(icons.Active, "原版奶龙");
+        Add(icons.Answers, "捧腹奶蛙");
+        Add(icons.Quiet, "绿眼奶蛋");
+        return row;
 
-    FrameworkElement StatusGallery(Kit kit, StatusPet icons)
-    {
-        var cards = new UniformGrid { Columns = 3, Margin = new Thickness(9, 14, 9, 14) };
-        cards.Children.Add(StatusCard(kit, icons.Active, "原版奶龙"));
-        cards.Children.Add(StatusCard(kit, icons.Answers, "捧腹奶蛙"));
-        cards.Children.Add(StatusCard(kit, icons.Quiet, "绿眼奶蛋"));
-        return cards;
+        void Add(ImageSource image, string name)
+        {
+            var icon = PetArt.StatusIcon(image, 98);
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetName(icon, name);
+            row.Children.Add(icon);
+        }
     }
 
     FrameworkElement PetGrid(Kit kit)

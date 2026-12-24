@@ -8,7 +8,7 @@ struct LookPicker: View {
 
     /// The three task pictures stand in a single row.
     static func size(for theme: PanelTheme) -> NSSize {
-        NSSize(width: size.width, height: theme.showsTasks ? 296 : size.height)
+        NSSize(width: size.width, height: theme.taskIcons == nil ? size.height : 260)
     }
 
     @ObservedObject var look: PetLook
@@ -22,8 +22,8 @@ struct LookPicker: View {
                 titleBar
                 themes
                 Group {
-                    if theme.showsTasks {
-                        statusGallery
+                    if let icons = theme.taskIcons {
+                        statusGallery(icons)
                     } else {
                         pets
                     }
@@ -101,32 +101,32 @@ struct LookPicker: View {
         }
     }
 
-    private var statusGallery: some View {
-        HStack(spacing: 10) {
-            preview(.active, "原版奶龙")
-            preview(.answers, "捧腹奶蛙")
-            preview(.quiet, "绿眼奶蛋")
+    /// The three pictures alone. Their names are only read aloud.
+    private func statusGallery(_ icons: TaskIcons) -> some View {
+        HStack(spacing: 8) {
+            picture(icons.active, "原版奶龙")
+            picture(icons.answers, "捧腹奶蛙")
+            picture(icons.quiet, "绿眼奶蛋")
         }
-        .foregroundStyle(theme.colors.ink)
+        .frame(height: 126)
     }
 
-    private func preview(_ status: TaskIcon, _ name: String) -> some View {
-        VStack(spacing: 8) {
-            PetFigure(pet: look.pet, scale: 1.2, status: status)
-            PanelText(name, bold: true, scale: 1.15)
-        }
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity)
-        .background(theme.colors.card, in: RoundedRectangle(cornerRadius: 20))
-        .accessibilityElement(children: .combine)
+    private func picture(_ image: NSImage, _ name: String) -> some View {
+        Image(nsImage: image)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: 98, height: 98)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel(name)
     }
 }
 
 private extension PanelTheme {
-    /// One pet whose picture follows the task counts.
-    var showsTasks: Bool {
-        guard pets.count == 1, case .status = pets[0].art else { return false }
-        return true
+    /// The pictures of a theme whose only pet follows the task counts.
+    var taskIcons: TaskIcons? {
+        guard pets.count == 1, case .status(let icons) = pets[0].art else { return nil }
+        return icons
     }
 }
 

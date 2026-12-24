@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -168,15 +169,19 @@ static class Tests
         var picker = new LookPicker(store.Look);
         foreach (var theme in store.Look.Themes) Render(theme, theme.Id);
 
-        // The task page shows its pictures with their names and explains nothing.
+        // Below the tabs, only the three pictures are visible.
         var tasks = store.Look.Themes.Single(theme => theme.Id == "nai");
         store.Look.Choose(tasks);
         Save(picker, 1, folder, "nai-picker");
         var words = Parts(picker).OfType<Label>().Select(label => label.Text).ToList();
         Check(words.OrderBy(word => word, StringComparer.Ordinal).SequenceEqual(store.Look.Themes.Select(theme => theme.Name)
-            .Concat(new[] { tasks.Pets[0].Name, "原版奶龙", "捧腹奶蛙", "绿眼奶蛋" }).OrderBy(word => word, StringComparer.Ordinal)),
-            "the task page holds nothing but the title, the tabs and three names");
-        Check(picker.ActualHeight is > 260 and < 320, $"the task page is only as tall as its row, {picker.ActualHeight:0}");
+            .Concat(new[] { tasks.Pets[0].Name }).OrderBy(word => word, StringComparer.Ordinal)),
+            "only the picker title and theme tabs have visible labels");
+        var images = Parts(picker).OfType<System.Windows.Controls.Image>().ToList();
+        Check(images.Count == 3 && images.All(image => image.Source != null && image.Visibility == Visibility.Visible
+            && image.ActualHeight > 0 && image.ToolTip == null && !string.IsNullOrEmpty(AutomationProperties.GetName(image))),
+            "three task pictures have accessible names without captions or tooltips");
+        Check(picker.ActualHeight is > 250 and < 270, $"the task page is only as tall as its row, {picker.ActualHeight:0}");
 
         // Add only static artwork after drawing the default picker, then exercise the normal refresh path.
         var line = store.Look.Themes.Single(theme => theme.Id == "line");
