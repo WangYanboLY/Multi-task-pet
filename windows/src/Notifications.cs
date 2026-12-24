@@ -36,10 +36,12 @@ static class Notifications
             var toast = new XElement("toast",
                 new XElement("visual", new XElement("binding", new XAttribute("template", "ToastGeneric"), new XElement("text", title), new XElement("text", text))));
             if (link != null) toast.Add(new XAttribute("activationType", "protocol"), new XAttribute("launch", link));
-            var content = Activator.CreateInstance(Find("Windows.Data.Xml.Dom", "XmlDocument"));
-            Call(content, "LoadXml", toast.ToString(SaveOptions.DisableFormatting));
+            // Methods are looked up on the class: these objects do not answer InvokeMember.
+            var document = Find("Windows.Data.Xml.Dom", "XmlDocument");
+            var content = Activator.CreateInstance(document);
+            document.GetMethod("LoadXml", [typeof(string)])!.Invoke(content, [toast.ToString(SaveOptions.DisableFormatting)]);
             var notifier = Find("Windows.UI.Notifications", "ToastNotificationManager").GetMethod("CreateToastNotifier", [typeof(string)])!.Invoke(null, [AppId]);
-            Call(notifier, "Show", Activator.CreateInstance(Find("Windows.UI.Notifications", "ToastNotification"), content));
+            Find("Windows.UI.Notifications", "ToastNotifier").GetMethod("Show")!.Invoke(notifier, [Activator.CreateInstance(Find("Windows.UI.Notifications", "ToastNotification"), content)]);
             return true;
         }
         catch (Exception error) when (error is TargetInvocationException or TypeLoadException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
@@ -50,7 +52,4 @@ static class Notifications
 
     /// <summary>A class of Windows itself, found by name so that building needs no extra package.</summary>
     public static Type Find(string area, string name) => Type.GetType($"{area}.{name}, {area}, ContentType=WindowsRuntime", true)!;
-
-    static void Call(object target, string method, object argument) =>
-        target.GetType().InvokeMember(method, BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance, null, target, [argument]);
 }
