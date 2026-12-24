@@ -7,7 +7,8 @@ on:
     paths:
       - .github/workflows/windows.yml
       - collector/**
-      - native/*.swift
+      - native/PanelTheme.swift
+      - native/PetSkins.swift
       - native/build.sh
       - skins/**
       - windows/**
@@ -20,40 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The pixel pets live in the Mac app's source, and only a Mac can run it. The result is kept until that source changes.
-  look:
-    runs-on: ubuntu-latest
-    outputs:
-      key: ${{ steps.key.outputs.key }}
-      found: ${{ steps.cache.outputs.cache-hit }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: key
-        run: echo "key=pixels-${{ hashFiles('native/*.swift', 'windows/export/*') }}" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: cache
-        with:
-          path: pixel.json
-          key: ${{ steps.key.outputs.key }}
-          enableCrossOsArchive: true
-          lookup-only: true
-
-  pixels:
-    needs: look
-    if: needs.look.outputs.found != 'true'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: windows/export/pixels.sh pixel.json
-      - uses: actions/cache/save@v4
-        with:
-          path: pixel.json
-          key: ${{ needs.look.outputs.key }}
-          enableCrossOsArchive: true
-
   build:
-    needs: [look, pixels]
-    if: ${{ !cancelled() && needs.look.result == 'success' && needs.pixels.result != 'failure' }}
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -61,16 +29,8 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: pixel.json
-          key: ${{ needs.look.outputs.key }}
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
       - name: Build
-        run: |
-          $version = [regex]::Match((Get-Content native/build.sh -Raw), 'CFBundleShortVersionString</key><string>([\d.]+)').Groups[1].Value
-          .\windows\build.ps1 -Pixels pixel.json -Version $version
+        run: .\windows\build.ps1
       - name: Test the collector with the Python that ships
         run: '& "dist\Agent Pet\python\python.exe" -m unittest discover -s collector -p "test_*.py"'
       - name: Check the rules and draw every window
@@ -98,7 +58,6 @@ jobs:
   # A real desktop, used with a real pointer.
   live:
     needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:

@@ -1,5 +1,4 @@
-# Builds the Windows app into dist\Agent Pet. Needs the .NET SDK and the pixel theme exported by export/pixels.sh.
-param([Parameter(Mandatory)][string]$Pixels, [string]$Version = '0.0.0')
+# Builds the Windows app into dist\Agent Pet. Needs the .NET SDK.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -22,12 +21,16 @@ Set-Content "$app\python\python314._pth" 'python314.zip', '.', '..\collector' -E
 
 Copy-Item "$root\collector\*.py" "$app\collector" -Exclude 'test_*'
 Copy-Item "$root\skins\*" "$app\skins" -Recurse -Exclude '*.py'
-Copy-Item $Pixels "$app\skins\pixel.json"
 Copy-Item "$root\LICENSE" "$app\LICENSE.txt"
 
+& "$app\python\python.exe" "$PSScriptRoot\pixels.py" $root "$app\skins\pixel.json"
+if ($LASTEXITCODE) { throw 'The pixel theme was not read' }
 & "$app\python\python.exe" "$PSScriptRoot\make_icon.py" "$app\skins\pixel.json" "$PSScriptRoot\AgentPet.ico"
 if ($LASTEXITCODE) { throw 'The icon was not made' }
-dotnet build "$PSScriptRoot\AgentPet.csproj" -c Release -o "$work\app" "-p:Version=$Version" --nologo -v minimal
+
+# Both apps carry the same version number.
+$version = [regex]::Match((Get-Content "$root\native\build.sh" -Raw), 'CFBundleShortVersionString</key><string>([\d.]+)').Groups[1].Value
+dotnet build "$PSScriptRoot\AgentPet.csproj" -c Release -o "$work\app" "-p:Version=$version" --nologo -v minimal
 if ($LASTEXITCODE) { throw 'The app did not build' }
 Copy-Item "$work\app\AgentPet.exe" $app
 if (Test-Path "$work\app\AgentPet.exe.config") { Copy-Item "$work\app\AgentPet.exe.config" $app }
