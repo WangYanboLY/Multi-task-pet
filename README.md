@@ -4,11 +4,9 @@
 
 <img src="https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/AgentPetIcon.png" width="128" alt="Agent Pet">
 
-![五个主题](https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/themes.png)
+![像素、线条和简笔彩铅](https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/themes.png)
 
 ## Windows 版
-
-![Windows 版的五个主题](https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/windows.png)
 
 支持 Windows 10（1903 或更新）和 Windows 11，x64 与 ARM。下载、安装、数据位置，以及和 Mac 版的差别，见 [windows/README.md](https://github.com/WangYanboLY/Multi-task-pet/blob/main/windows/README.md)。
 
@@ -40,7 +38,7 @@ open "$HOME/Applications/Agent Pet.app"
 
 鼠标移到哪个圆圈，面板就打开哪一栏；面板里 GPT 与 Claude 两栏的数字相加，等于圆圈上的数字。一条对话只会在一栏里，后两栏的每条都写明为什么要你看。
 
-右键点桌宠，或点菜单栏里的猫脸图标，可以选主题和桌宠。内置五个主题，各有自己的面板造型和配色，也各自记住上次选的那只：像素 24 只；线条、简笔彩铅、仙侠、赛博朋克各 9 只。图片主题的每只有睡觉、发现你、开心三个姿势。
+右键点桌宠可以切换主题和角色。当前可选像素、线条和简笔彩铅三个主题，共 42 只。像素组有 24 只，另外两组各有 9 只，每只都有睡觉、发现你和开心三个姿势。每个主题都会记住上次选的角色。
 
 也可以用自己的图片做主题：把透明底 PNG 放进 `~/.agent-pet/skins/<主题>/<桌宠>/`，每只至少一张 `idle.png`，可选 `blink.png`、`sleep.png`、`hop.png`，脚贴图片底边。放好后右键打开面板就能看到。
 

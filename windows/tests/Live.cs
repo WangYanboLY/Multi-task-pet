@@ -48,7 +48,7 @@ static class Live
         }, 10);
         Console.WriteLine($"     in front: {Foreground()}");
         app = Process.Start(Path.Combine(installed, "AgentPet.exe"))!;
-        try { Use(Path.Combine(installed, "python", "python.exe"), demo); }
+        try { Use(installed, demo); }
         catch (Exception error) { Check(false, error.ToString()); }
         finally
         {
@@ -59,8 +59,9 @@ static class Live
         return failures;
     }
 
-    static void Use(string python, string demo)
+    static void Use(string installed, string demo)
     {
+        var python = Path.Combine(installed, "python", "python.exe");
         Check(Wait(() => Boxes().Count == 1 && Settled(), 20), "the pet appears and takes its place");
         var pet = Boxes()[0];
         var area = Forms.Screen.PrimaryScreen.WorkingArea;
@@ -143,9 +144,14 @@ static class Live
         Forms.SendKeys.SendWait("{ESC}");
         Thread.Sleep(1000);
 
-        // Every theme.
-        foreach (var (theme, name, key) in new[] { ("线条", "比心兔", "line"), ("简笔彩铅", "柴犬", "pencil"), ("仙侠", "灵狐", "jade"), ("赛博朋克", "滑板客", "tech"), ("像素", "柴犬", "pixel") })
+        // Check each visible built-in theme in the installed app, finishing on pixel.
+        var bundled = Themes.Bundled(Path.Combine(installed, "skins")).ToList();
+        Check(bundled.Any(theme => theme.IsPixel), "the built-in pixel theme is available");
+        foreach (var option in bundled.OrderBy(theme => theme.IsPixel))
         {
+            var theme = option.Name;
+            var key = option.Id;
+            var name = option.Pets.First(pet => pet.Id != option.Pets[0].Id).Name;
             PointAtPet();
             Thread.Sleep(300);
             Click(0x0008, 0x0010);

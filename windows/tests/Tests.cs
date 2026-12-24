@@ -84,7 +84,10 @@ static class Tests
         Check(string.Concat(font.Lines("一二三四五六七八九十", false, 16 * 6, 1)[0]).EndsWith("..."), "long titles end in dots");
         Check(font["给"].Runs.Length > 10 && font["A"].Runs.Length > 5 && PixelFont.For(1.5).Height == 24, "bitmap lettering is available");
 
-        foreach (var theme in Themes.All())
+        var all = Themes.All();
+        Check(all.Select(theme => theme.Id).Take(3).SequenceEqual(new[] { "pixel", "line", "pencil" }),
+            "the three core themes stay available");
+        foreach (var theme in all)
         {
             var isComplete = theme.Pets.All(pet => pet is PixelPet { Awake.Count: > 0 }
                 || pet is PicturePet pictures && new[] { new Pose(), new Pose { Asleep = true }, new Pose { Happy = true } }.Select(pictures.For).Distinct().Count(picture => picture != null) == 3);

@@ -35,6 +35,7 @@ enum SkinLibrary {
         struct Theme: Decodable {
             let id: String
             let name: String
+            let hidden: Bool?
             let shape: PanelTheme.Style
             let colors: PanelTheme.Colors
             let pets: [Entry]
@@ -47,6 +48,7 @@ enum SkinLibrary {
               let data = try? Data(contentsOf: folder.appendingPathComponent("skins.json")),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else { return [] }
         return manifest.themes.compactMap { theme in
+            guard theme.hidden != true else { return nil }
             let pets = theme.pets.compactMap { pet in
                 PetPictures(folder: folder.appendingPathComponent(theme.id).appendingPathComponent(pet.id))
                     .map { Pet(id: pet.id, name: pet.name, art: .pictures($0)) }

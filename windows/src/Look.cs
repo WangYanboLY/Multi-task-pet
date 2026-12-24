@@ -146,6 +146,7 @@ static class Themes
     [DataContract]
     sealed class ThemeEntry
     {
+        [DataMember(Name = "hidden")] public bool Hidden;
         [DataMember(Name = "id", IsRequired = true)] public string Id = "";
         [DataMember(Name = "name", IsRequired = true)] public string Name = "";
         [DataMember(Name = "shape", IsRequired = true)] public string Shape = "";
@@ -167,17 +168,21 @@ static class Themes
 
     public static List<Theme> All()
     {
-        var themes = Read(Path.Combine(Shipped, "pixel.json")).Concat(Read(Path.Combine(Shipped, "skins.json"))).ToList();
+        var themes = Bundled(Shipped).ToList();
         var line = themes.FirstOrDefault(theme => theme.Shape == Shape.Ink) ?? themes[0];
         themes.AddRange(Added(Storage.PathOf("skins"), line));
         return themes;
     }
 
+    public static IEnumerable<Theme> Bundled(string folder) =>
+        Read(Path.Combine(folder, "pixel.json")).Concat(Read(Path.Combine(folder, "skins.json")));
+
     static IEnumerable<Theme> Read(string path)
     {
         foreach (var entry in Storage.Read<File>(path)?.Themes ?? [])
         {
-            var folder = Path.Combine(Shipped, entry.Id);
+            if (entry.Hidden) continue;
+            var folder = Path.Combine(Path.GetDirectoryName(path)!, entry.Id);
             yield return new Theme
             {
                 Id = entry.Id, Name = entry.Name, Colors = Colors(entry.Colors),

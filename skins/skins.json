@@ -26,6 +26,7 @@
     },
     {
       "id": "jade", "name": "仙侠", "shape": "jade",
+      "hidden": true,
       "colors": {
         "desk": "#DDEBDD", "paper": "#FBFBF3", "card": "#FFFFFF", "ink": "#4A4A3C", "muted": "#85897A",
         "running": "#A9D3AE", "answers": "#F2D488", "attention": "#EFA28C", "laneInk": "#4A4A3C"
@@ -38,6 +39,7 @@
     },
     {
       "id": "tech", "name": "赛博朋克", "shape": "tech",
+      "hidden": true,
       "colors": {
         "desk": "#E2DFF1", "paper": "#F9F9FD", "card": "#FFFFFF", "ink": "#1D1828", "muted": "#77718A",
         "running": "#63E9EE", "answers": "#F6EE48", "attention": "#FF7DB4", "laneInk": "#1D1828"
