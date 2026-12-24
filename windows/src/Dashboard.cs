@@ -78,6 +78,13 @@ sealed class Dashboard : UserControl
 
     Palette Colors => kit.Colors;
 
+    /// <summary>The panel is about to appear again, so what it last reported is over.</summary>
+    public void Reopen()
+    {
+        feedback = "";
+        Fill();
+    }
+
     /// <summary>Opens a lane on the source that has something to show.</summary>
     public void Show(Lane wanted)
     {

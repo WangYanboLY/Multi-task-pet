@@ -25,7 +25,7 @@ Copy-Item "$root\LICENSE" "$app\LICENSE.txt"
 
 & "$app\python\python.exe" "$PSScriptRoot\pixels.py" $root "$app\skins\pixel.json"
 if ($LASTEXITCODE) { throw 'The pixel theme was not read' }
-& "$app\python\python.exe" "$PSScriptRoot\make_icon.py" "$app\skins\pixel.json" "$PSScriptRoot\AgentPet.ico"
+& "$app\python\python.exe" "$PSScriptRoot\make_icon.py" $root "$PSScriptRoot\AgentPet.ico"
 if ($LASTEXITCODE) { throw 'The icon was not made' }
 
 # Both apps carry the same version number.

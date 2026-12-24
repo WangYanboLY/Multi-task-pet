@@ -1,12 +1,18 @@
 # Agent Pet
 
-一个运行在 Mac 桌面上的悬浮小桌宠。鼠标移入桌宠时，展开任务面板，查看 GPT 与 Claude 的对话族、待处理事项和新回答，也可以随手保存想法。
+一个运行在 Mac 和 Windows 桌面上的悬浮小桌宠。鼠标移入桌宠时，展开任务面板，查看 GPT 与 Claude 的对话族、待处理事项和新回答，也可以随手保存想法。
 
 <img src="https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/AgentPetIcon.png" width="128" alt="Agent Pet">
 
 ![五个主题](https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/themes.png)
 
-## 启动
+## Windows 版
+
+![Windows 版的五个主题](https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/windows.png)
+
+支持 Windows 10（1903 或更新）和 Windows 11，x64 与 ARM。下载、安装、数据位置，以及和 Mac 版的差别，见 [windows/README.md](windows/README.md)。
+
+## 启动 Mac 版
 
 需要 macOS 13 或更新版本、Command Line Tools 中的 Swift 编译器和系统自带的 Python 3；不需要 API 密钥。任务主题的本机模型概括另需 macOS 26 或更新版本，并取决于系统模型是否可用。
 

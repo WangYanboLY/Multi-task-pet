@@ -139,7 +139,7 @@ sealed class PetApp : Application
         if (picker.IsVisible) return;
         outsideSince = DateTime.MaxValue;
         if (panel.IsVisible) return;
-        dashboard.Refresh();
+        dashboard.Reopen();
         PlacePanel();
         panel.Show();
         PlacePanel();

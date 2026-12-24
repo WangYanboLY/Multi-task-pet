@@ -255,7 +255,7 @@ static class Shapes
     public static Rect Ornament(Shape shape, Rect window) => shape switch
     {
         Shape.Pencil => new Rect(window.Left + window.Width * 0.58 - 31, window.Top + 3, 62, 16),
-        Shape.Jade => new Rect(window.Left + window.Width / 2 - 35, window.Top + 5, 70, 21),
+        Shape.Jade => new Rect(window.Left + window.Width / 2 - 25, window.Top + 5, 50, 21),
         _ => Rect.Empty
     };
 
@@ -305,7 +305,7 @@ static class Shapes
             dc.DrawGeometry(null, Paint.Pen(Gold, 1.6), Paint.Path(pen =>
             {
                 pen.BeginFigure(Spot(10, 0), false, false);
-                pen.BezierTo(Spot(20, 1), Spot(22, -11), Spot(34, -11), true, true);
+                pen.BezierTo(Spot(17, 1), Spot(16, -11), Spot(24, -11), true, true);
             }));
             dc.DrawEllipse(Paint.Brush(Gold), null, Spot(12, -0.2), 2.2, 2.2);
         }
