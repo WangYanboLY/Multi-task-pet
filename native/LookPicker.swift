@@ -6,7 +6,7 @@ import SwiftUI
 struct LookPicker: View {
     static let size = NSSize(width: 536, height: 432)
 
-    /// The three task pictures stand in a single row.
+    /// The task pictures stand in a single row.
     static func size(for theme: PanelTheme) -> NSSize {
         NSSize(width: size.width, height: theme.taskIcons == nil ? size.height : 260)
     }
@@ -101,10 +101,11 @@ struct LookPicker: View {
         }
     }
 
-    /// The three pictures alone. Their names are only read aloud.
+    /// The pictures alone. Their names are only read aloud.
     private func statusGallery(_ icons: TaskIcons) -> some View {
         HStack(spacing: 8) {
-            picture(icons, .active, "原版奶龙")
+            picture(icons, .active, "奶龙敲键盘")
+            picture(icons, .attention, "奶龙举双爪")
             picture(icons, .answers, "捧腹奶蛙")
             picture(icons, .quiet, "绿眼奶蛋")
         }

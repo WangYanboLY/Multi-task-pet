@@ -14,5 +14,15 @@
   "bellyLaugh": {
     "url": "https://github.com/lyhkevin/Codex_pet_naiwa/blob/aa6dc78ab2c623d28274b232101cc1270e928204/gifs/extras/belly-laugh-full.gif",
     "sha256": "8ab9b69d4f7b393ca7a5458fd74e9252b2eab1e99c68afb4458c2b3361da07a9"
+  },
+  "typing": {
+    "url": "https://media2.giphy.com/media/74A4AsZkh02DYeE0Gv/giphy.gif",
+    "source": "https://giphy.com/stickers/transparent-74A4AsZkh02DYeE0Gv",
+    "sha256": "6601429520cdd307e6a6942d170068e110e144237f4232f476948bac4a85c94c"
+  },
+  "paws": {
+    "url": "https://media2.giphy.com/media/j88ESnEBlgrvdwFkZz/giphy.gif",
+    "source": "https://giphy.com/stickers/transparent-j88ESnEBlgrvdwFkZz",
+    "sha256": "69e8544fd67f49996a86e19bba5b5f63b81f53760e528607b57db7b8ad5f8cdb"
   }
 }

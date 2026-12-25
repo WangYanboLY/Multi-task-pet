@@ -4,11 +4,12 @@ import SwiftUI
 
 /// A new answer briefly overrides the current task activity.
 enum TaskIcon: String {
-    case active, answers, quiet
+    case active, attention, answers, quiet
 
     static func current(running: Int, answers: Int, attention: Int, showingNewAnswer: Bool = false) -> Self {
         if showingNewAnswer && answers > 0 { return .answers }
-        return running > 0 || attention > 0 ? .active : .quiet
+        if attention > 0 { return .attention }
+        return running > 0 ? .active : .quiet
     }
 }
 
@@ -20,8 +21,8 @@ extension Overview {
 }
 
 struct TaskIcons {
-    let active, answers, quiet: NSImage
-    let answerAnimation: NSImage?
+    private let active, attention, answers, quiet: NSImage
+    private let animations: [TaskIcon: NSImage]
 
     init?(folder: URL, bounds: [String: [Int]]?) {
         func load(_ icon: TaskIcon) -> NSImage? {
@@ -39,25 +40,34 @@ struct TaskIcons {
             }
             return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
         }
-        guard let active = load(.active), let answers = load(.answers), let quiet = load(.quiet) else { return nil }
-        self.active = active
+        guard let fallback = load(.active), let answers = load(.answers), let quiet = load(.quiet) else { return nil }
         self.answers = answers
         self.quiet = quiet
 
-        // The optional GIF has its own canvas. PNG bounds only apply to the stills.
-        let url = folder.appendingPathComponent("answers.gif")
-        if let image = NSImage(contentsOf: url),
-           let bitmap = image.representations.first as? NSBitmapImageRep,
-           let count = bitmap.value(forProperty: .frameCount) as? Int, count > 1 {
-            answerAnimation = image
-        } else {
-            answerAnimation = nil
+        // A GIF owns its full canvas. Keep its first frame separate so Reduce Motion
+        // still distinguishes running from attention, even after a player has advanced.
+        var clips: [TaskIcon: NSImage] = [:]
+        func loadClip(_ icon: TaskIcon) -> NSImage? {
+            let url = folder.appendingPathComponent(icon.rawValue + ".gif")
+            guard let image = NSImage(contentsOf: url),
+                  let bitmap = image.representations.first as? NSBitmapImageRep,
+                  let count = bitmap.value(forProperty: .frameCount) as? Int, count > 1,
+                  let first = bitmap.cgImage else { return nil }
+            clips[icon] = image
+            return NSImage(cgImage: first, size: image.size)
         }
+        active = loadClip(.active) ?? fallback
+        attention = loadClip(.attention) ?? fallback
+        _ = loadClip(.answers)
+        animations = clips
     }
+
+    func animation(for icon: TaskIcon) -> NSImage? { animations[icon] }
 
     subscript(icon: TaskIcon) -> NSImage {
         switch icon {
         case .active: return active
+        case .attention: return attention
         case .answers: return answers
         case .quiet: return quiet
         }

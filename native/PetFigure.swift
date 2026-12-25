@@ -31,7 +31,7 @@ struct PetFigure: View {
     var scale: CGFloat = 1
     var pose = PetPose()
     var status: TaskIcon = .active
-    var animateAnswers = false
+    var animate = false
 
     var body: some View {
         Group {
@@ -48,7 +48,7 @@ struct PetFigure: View {
                     .scaleEffect(x: 1, y: pose.bent ? 0.97 : 1, anchor: .bottom)
                     .offset(x: -1 * scale, y: 3 * scale)
             case .status(let icons):
-                TaskPicture(icons: icons, status: status, animateAnswers: animateAnswers)
+                TaskPicture(icons: icons, status: status, animate: animate)
                     .frame(width: 114 * scale, height: 82 * scale, alignment: .bottom)
                     .offset(x: -1 * scale, y: 3 * scale)
             }
@@ -57,16 +57,17 @@ struct PetFigure: View {
     }
 }
 
-/// The picker previews the laugh independently of the desktop and dashboard status.
+/// Each preview plays independently of the desktop and dashboard status.
 struct TaskPicture: View {
     let icons: TaskIcons
     let status: TaskIcon
-    var animateAnswers = true
+    var animate = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if status == .answers, animateAnswers, !reduceMotion, let animation = icons.answerAnimation {
-            AnimatedAnswer(image: animation)
+        let clip = icons.animation(for: status)
+        if animate, !reduceMotion, status == .quiet || clip != nil {
+            StatusPlayer(image: clip ?? icons[status], idle: status == .quiet)
                 .allowsHitTesting(false)
         } else {
             Image(nsImage: icons[status])
@@ -77,17 +78,20 @@ struct TaskPicture: View {
     }
 }
 
-/// Panels keep their content when ordered out. Pause the player until its window returns.
-private final class AnswerImageView: NSImageView {
+/// Panels keep their content when ordered out. Pause until the window returns.
+private final class StatusImageView: NSImageView {
     private var visibility: NSKeyValueObservation?
-    var source: NSImage? {
-        didSet {
-            guard source !== oldValue else { return }
-            animates = false
-            // Each bitmap representation owns a mutable frame cursor.
-            image = source?.copy() as? NSImage
-            updatePlayback()
-        }
+    private var source: NSImage?
+    private(set) var idle = false
+
+    func display(_ next: NSImage?, idle: Bool) {
+        guard next !== source || self.idle != idle else { return }
+        animates = false
+        self.idle = idle
+        source = next
+        // Each GIF representation has its own mutable frame cursor.
+        image = idle ? next : next?.copy() as? NSImage
+        updatePlayback()
     }
 
     override func viewDidMoveToWindow() {
@@ -101,6 +105,7 @@ private final class AnswerImageView: NSImageView {
     override func viewDidHide() {
         super.viewDidHide()
         animates = false
+        layer?.removeAnimation(forKey: "idleNudge")
     }
 
     override func viewDidUnhide() {
@@ -109,31 +114,45 @@ private final class AnswerImageView: NSImageView {
     }
 
     private func updatePlayback() {
-        animates = image != nil && window?.isVisible == true && !isHiddenOrHasHiddenAncestor
+        let visible = image != nil && window?.isVisible == true && !isHiddenOrHasHiddenAncestor
+        animates = visible && !idle
+        guard visible && idle else {
+            layer?.removeAnimation(forKey: "idleNudge")
+            return
+        }
+        guard let layer, layer.animation(forKey: "idleNudge") == nil else { return }
+        // A brief one-point nudge of the idle control, with no layout or hit area change.
+        let nudge = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        nudge.values = [0, -1, 1, -0.65, 0.4, 0, 0]
+        nudge.keyTimes = [0, 0.014, 0.028, 0.042, 0.056, 0.072, 1]
+        nudge.duration = 5
+        nudge.repeatCount = .infinity
+        layer.add(nudge, forKey: "idleNudge")
     }
 }
 
-/// Let AppKit handle the GIF's individual frame delays and transparent disposal.
-private struct AnimatedAnswer: NSViewRepresentable {
+private struct StatusPlayer: NSViewRepresentable {
     let image: NSImage
+    let idle: Bool
 
-    func makeNSView(context: Context) -> AnswerImageView {
-        let view = AnswerImageView()
+    func makeNSView(context: Context) -> StatusImageView {
+        let view = StatusImageView()
+        view.wantsLayer = true
         view.imageScaling = .scaleProportionallyUpOrDown
         view.imageAlignment = .alignBottom
         return view
     }
 
-    func updateNSView(_ view: AnswerImageView, context: Context) {
-        view.source = image
+    func updateNSView(_ view: StatusImageView, context: Context) {
+        view.display(image, idle: idle)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: AnswerImageView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: StatusImageView, context: Context) -> CGSize? {
         proposal.replacingUnspecifiedDimensions(by: image.size)
     }
 
-    static func dismantleNSView(_ view: AnswerImageView, coordinator: ()) {
-        view.source = nil
+    static func dismantleNSView(_ view: StatusImageView, coordinator: ()) {
+        view.display(nil, idle: false)
     }
 }
 

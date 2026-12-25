@@ -75,7 +75,7 @@ struct DashboardView: View {
             HStack(spacing: 8) {
                 Button(action: onChangeLook) {
                     PetFigure(pet: look.pet, scale: theme.style == .pixel ? 0.36 : 0.42,
-                              status: overview.taskIcon, animateAnswers: true)
+                              status: overview.taskIcon, animate: true)
                         .frame(width: theme.style == .pixel ? 43 : 32)
                         .contentShape(Rectangle())
                 }

@@ -28,7 +28,7 @@ private struct PetView: View {
             if case .status = look.pet.art {
                 ZStack(alignment: .topLeading) {
                     Color.clear
-                    PetFigure(pet: look.pet, scale: 1.14, status: overview.taskIcon, animateAnswers: true)
+                    PetFigure(pet: look.pet, scale: 1.14, status: overview.taskIcon, animate: true)
                         .offset(x: -9.5, y: 20.6)
                     badges(overview).offset(y: -Self.lift)
                 }

@@ -178,15 +178,19 @@ static class Tests
             Check(false, "one status pet is bundled in the 奶龙 theme");
             return;
         }
-        var icons = new[] { pet.Active, pet.Answers, pet.Quiet };
-        Check(icons.Distinct().Count() == 3 && icons.All(icon => icon is CroppedBitmap && icon.IsFrozen
-            && icon.PixelWidth > 0 && icon.PixelHeight > 0), "three distinct static status icons load with their viewports");
+        var icons = new[] { pet.Active, pet.Attention, pet.Answers, pet.Quiet };
+        Check(icons.Distinct().Count() == 4 && icons.All(icon => icon.IsFrozen && icon.PixelWidth > 0 && icon.PixelHeight > 0)
+            && new[] { pet.ActiveFallback, pet.Answers, pet.Quiet }.All(icon => icon is CroppedBitmap),
+            "four distinct stills load with their own viewports");
         var shipped = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skins", "nai");
         var sources = File.ReadAllText(Path.Combine(shipped, "sources.json"));
         using var sha = SHA256.Create();
-        Check(new[] { "active", "answers", "quiet" }.All(name => sources.Contains(BitConverter.ToString(
-            sha.ComputeHash(File.ReadAllBytes(Path.Combine(shipped, "family", name + ".png")))).Replace("-", "").ToLowerInvariant())),
-            "the three task pictures ship with the app and match their recorded sources");
+        foreach (var name in new[] { "active.png", "answers.png", "quiet.png", "active.gif", "attention.gif", "answers.gif" })
+        {
+            var path = Path.Combine(shipped, "family", name);
+            Check(File.Exists(path) && sources.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant()),
+                $"{name} ships with the app and matches its recorded source");
+        }
         // The same 54 situations as on the Mac.
         var nowhere = Storage.PathOf("missing.json");
         var wrong = new List<string>();
@@ -198,14 +202,14 @@ static class Tests
                         var tasks = new[] { (Lane: Lane.Running, Count: running), (Lane: Lane.Answers, Count: answers), (Lane: Lane.Attention, Count: attention) }
                             .SelectMany(part => Enumerable.Range(0, part.Count).Select(number =>
                                 new AgentTask { Id = $"{part.Lane} {number}", Source = "Codex", Lane = Lanes.Key(part.Lane) })).ToList();
-                        var expected = reacting && answers > 0 ? pet.Answers : running > 0 || attention > 0 ? pet.Active : pet.Quiet;
+                        var expected = reacting && answers > 0 ? pet.Answers : attention > 0 ? pet.Attention : running > 0 ? pet.Active : pet.Quiet;
                         if (pet.Select(new Overview(tasks, new Handled(nowhere), new ReadAnswers(nowhere)), reacting) != expected)
                             wrong.Add($"{running} running, {answers} unread, {attention} waiting, new: {reacting}");
                     }
-        Check(wrong.Count == 0, "a new answer shows the laugh; after it work or a request shows the dragon, anything else the egg" + string.Concat(wrong.Select(one => "\n     " + one)));
-        var gif = Path.Combine(shipped, "family", "answers.gif");
-        Check(File.Exists(gif) && sources.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(gif))).Replace("-", "").ToLowerInvariant()),
-            "the laugh GIF ships with the app and matches its recorded source");
+        Check(wrong.Count == 0, "a fresh answer wins over attention, then running, then quiet, regardless of older unread answers"
+            + string.Concat(wrong.Select(one => "\n     " + one)));
+        LoopPlayback(pet, TaskIcon.Active, 25);
+        LoopPlayback(pet, TaskIcon.Attention, 27);
         AnswerPlayback(pet);
 
         // Rules runs in a fresh AGENT_PET_HOME. Exercise startup and refresh with real saved preferences.
@@ -231,13 +235,43 @@ static class Tests
         File.Delete(Storage.PathOf("look.json"));
     }
 
+    static void LoopPlayback(StatusPet pet, TaskIcon state, int count)
+    {
+        if (pet.Animation(state, true) is not { } animation)
+        {
+            Check(false, $"the {state} GIF decodes");
+            return;
+        }
+        var keys = animation.KeyFrames.Cast<ObjectKeyFrame>().ToArray();
+        Check(animation.IsFrozen && animation == pet.Animation(state, true) && animation.RepeatBehavior == RepeatBehavior.Forever
+            && animation.Duration == TimeSpan.FromMilliseconds(80 * count) && keys.Length == count
+            && keys.Select((key, i) => key is DiscreteObjectKeyFrame && key.KeyTime.TimeSpan == TimeSpan.FromMilliseconds(i * 80)).All(ok => ok),
+            $"{state} keeps its {count} frames at 80 ms each");
+        var frames = keys.Select(key => (BitmapSource)key.Value).ToArray();
+        Check(frames.All(frame => frame.IsFrozen && frame.PixelWidth == 240 && frame.PixelHeight == 240)
+            && pet.Still(state) == frames.FirstOrDefault(), $"{state} uses a full canvas and its own first frame with motion off");
+        using var sha = SHA256.Create();
+        string Pixels(BitmapSource frame)
+        {
+            var pixels = new byte[frame.PixelWidth * frame.PixelHeight * 4];
+            frame.CopyPixels(pixels, frame.PixelWidth * 4, 0);
+            return Convert.ToBase64String(sha.ComputeHash(pixels));
+        }
+        Check(frames.Select(Pixels).Distinct().Count() >= 3, $"{state} shows different pictures across the loop");
+    }
+
     static void AnswerPlayback(StatusPet pet)
     {
-        var missing = new StatusPet(pet.Active, pet.Answers, pet.Quiet, Storage.PathOf("missing.gif"));
-        Check(missing.AnswerAnimation(true, true) == null && missing.Select(0, 0, true) == pet.Answers,
-            "without a GIF the still answer icon remains available");
-        Check(pet.AnswerAnimation(false, true) == null && pet.AnswerAnimation(true, false) == null && pet.Select(0, 0, true) == pet.Answers,
-            "nothing plays without a new answer, and with Windows animation effects off the still picture stands in");
+        var path = Storage.PathOf("missing.gif");
+        var missing = new StatusPet(pet.ActiveFallback, pet.Answers, pet.Quiet, path, path, path);
+        var states = new[] { TaskIcon.Active, TaskIcon.Attention, TaskIcon.Answers, TaskIcon.Quiet };
+        Check(states.All(state => missing.Animation(state, true) == null)
+            && missing.Select(0, 0, true) == pet.Answers && missing.Select(1, 1, false) == pet.ActiveFallback
+            && missing.Select(1, 0, false) == pet.ActiveFallback && missing.Select(0, 0, false) == pet.Quiet,
+            "missing GIFs keep every state drawable");
+        Check(states.All(state => pet.Animation(state, false) == null) && pet.Animation(TaskIcon.Quiet, true) == null
+            && pet.AnswerAnimation(false, true) == null && pet.Select(0, 0, true) == pet.Answers,
+            "quiet uses a still image, and Windows animation preferences apply to every state");
         if (pet.AnswerAnimation(true, true) is not { } animation)
         {
             Check(false, "the bundled answer GIF decodes");
@@ -277,7 +311,7 @@ static class Tests
         var picker = new LookPicker(store.Look);
         foreach (var theme in store.Look.Themes) Render(theme, theme.Id);
 
-        // Below the tabs, only the three pictures are visible.
+        // Below the tabs, only the four pictures are visible.
         var tasks = store.Look.Themes.Single(theme => theme.Id == "nai");
         store.Look.Choose(tasks);
         Save(picker, 1, folder, "nai-picker");
@@ -286,13 +320,13 @@ static class Tests
             .Concat(new[] { tasks.Pets[0].Name }).OrderBy(word => word, StringComparer.Ordinal)),
             "only the picker title and theme tabs have visible labels");
         var images = Parts(picker).OfType<Image>().ToList();
-        Check(images.Count == 3 && images.All(image => image.Source != null && image.Visibility == Visibility.Visible
+        Check(images.Count == 4 && images.All(image => image.Source != null && image.Visibility == Visibility.Visible
             && image.ActualHeight > 0 && image.ToolTip == null && !string.IsNullOrEmpty(AutomationProperties.GetName(image))),
-            "three task pictures have accessible names without captions or tooltips");
+            "four task pictures have accessible names without captions or tooltips");
         var icons = (StatusPet)tasks.Pets[0];
         Check(images.Select(image => image.GetAnimationBaseValue(Image.SourceProperty))
-            .SequenceEqual(new object[] { icons.Active, icons.Answers, icons.Quiet }),
-            "the picker keeps all three still fallbacks in order, including the GIF's fallback");
+            .SequenceEqual(new object[] { icons.Active, icons.Attention, icons.Answers, icons.Quiet }),
+            "the picker shows running, attention, answers and quiet in order");
         Check(picker.ActualHeight is > 250 and < 270, $"the task page is only as tall as its row, {picker.ActualHeight:0}");
 
         // The portrait in the title follows the pet, even while nothing else in the panel changes.
@@ -300,7 +334,7 @@ static class Tests
         dashboard.Show(Lane.Answers);
         Save(dashboard, 1, folder, "nai-unread");
         Save(new PetView(store), 1, folder, "nai-unread-pet");
-        Check(store.Overview.Count(Lane.Answers) > 0 && Portrait() == icons.Active, "work and older unread answers leave the dragon in the title");
+        Check(store.Overview.Count(Lane.Answers) > 0 && Portrait() == icons.Attention, "attention wins over work and older unread answers");
         store.Reaction.Observe([new AgentTask { Id = "codex:new", Source = "Codex", Lane = "answers", AnswerRevision = "1" }], DateTimeOffset.Now, true, true, _ => true);
         dashboard.RefreshPortrait();
         Check(Portrait() == icons.Answers, "a new answer reaches the title at once");
@@ -311,8 +345,7 @@ static class Tests
         Check(Portrait() == icons.Answers, "the panel still shows the answer at 2,999 ms");
         clock = TimeSpan.FromSeconds(3);
         dashboard.RefreshPortrait();
-        Check(Portrait() == icons.Active && store.Overview.Count(Lane.Answers) > 0, "the title returns to work at 3,000 ms with unread answers left");
-        StatusWindows(store, icons, milliseconds => clock = TimeSpan.FromMilliseconds(milliseconds));
+        Check(Portrait() == icons.Attention && store.Overview.Count(Lane.Answers) > 0, "the title returns to attention at 3,000 ms with unread answers left");
         Parts(dashboard).OfType<PressButton>().Single(button => AutomationProperties.GetName(button) == "立即刷新")
             .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Check(reloads == 1, "the refresh button reads everything the way a poll does");
@@ -345,6 +378,9 @@ static class Tests
                 "the 奶龙 frame and ornament are distinct from a custom picture theme");
             Render(custom, "custom");
         }
+        // Only after the screenshots, exercise the remaining transitions with the private demo tasks.
+        store.Look.Choose(store.Look.Themes.Single(theme => theme.Id == "nai"));
+        StatusWindows(store, (StatusPet)store.Look.Pet, milliseconds => clock = TimeSpan.FromMilliseconds(milliseconds));
 
         void Render(Theme theme, string key)
         {
@@ -374,10 +410,12 @@ static class Tests
     {
         var picker = new LookPicker(store.Look);
         var panel = new Dashboard(store);
+        var desktop = new PetView(store);
+        var placeholder = new StatusImage(icons, TaskIcon.Quiet, 66, isPlaceholder: true);
         var host = new Window
         {
             ShowActivated = false, ShowInTaskbar = false, Opacity = 0, WindowStyle = WindowStyle.None,
-            Content = new System.Windows.Controls.StackPanel { Children = { picker, panel } }
+            Content = new System.Windows.Controls.StackPanel { Children = { picker, panel, desktop, placeholder } }
         };
         void Show(bool visible)
         {
@@ -385,30 +423,55 @@ static class Tests
             host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         }
         static bool Playing(Image image) => DependencyPropertyHelper.GetValueSource(image, Image.SourceProperty).IsAnimated;
+        static bool Hint(Image image) => image.RenderTransform is TranslateTransform { HasAnimatedProperties: true };
+        void Refresh()
+        {
+            desktop.Refresh();
+            panel.RefreshPortrait();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+        void Finish(Lane lane)
+        {
+            var overview = store.Overview;
+            store.Finish(Sources.All.SelectMany(category => overview.Items(lane, category)).ToList());
+            Refresh();
+        }
         var animated = SystemParameters.ClientAreaAnimation;
         try
         {
             Show(true);
             var row = Parts(picker).OfType<StatusImage>().ToArray();
             var portrait = Parts(panel).OfType<StatusImage>().First();
-            Check(row.Length == 3 && !Playing(row[0]) && Playing(row[1]) == animated && !Playing(row[2])
-                && !store.Reaction.Active && !Playing(portrait), "only the middle preview can play, independently of new answers");
+            bool Previews() => row.Length == 4 && row.Take(3).All(image => Playing(image) == animated && !Hint(image))
+                && !Playing(row[3]) && Hint(row[3]) == animated;
+            bool Shows(BitmapSource still) => portrait.GetAnimationBaseValue(Image.SourceProperty) == still
+                && Playing(portrait) == animated && desktop.HasAnimatedProperties == animated && !Hint(portrait);
+            Check(Previews() && !store.Reaction.Active && Shows(icons.Attention) && !Hint(placeholder),
+                "three GIF previews and the idle hint are independent of the desktop, title and empty-list placeholder");
             setTime(5000);
             store.Reaction.Observe([new AgentTask { Id = "codex:visible", Source = "Codex", Lane = "answers", AnswerRevision = "1" }],
                 DateTimeOffset.Now, true, true, _ => true);
-            panel.RefreshPortrait();
-            Check(Playing(portrait) == animated && portrait.GetAnimationBaseValue(Image.SourceProperty) == icons.Answers,
-                "the title plays for a new answer or uses its still fallback when effects are off");
+            Refresh();
+            Check(Shows(icons.Answers), "a new answer replaces attention on both surfaces, respecting animation settings");
             Show(false);
-            Check(!Playing(row[1]) && !Playing(portrait), "hiding both views detaches their animation clocks");
+            Check(row.All(image => !Playing(image) && !Hint(image)) && !Playing(portrait) && !desktop.HasAnimatedProperties,
+                "hiding the three views detaches all animation clocks");
             setTime(7000);
             Show(true);
-            Check(Playing(row[1]) == animated && Playing(portrait) == animated && store.Reaction.Remaining == TimeSpan.FromSeconds(1),
-                "reopening resumes the preview and preserves the original answer deadline");
+            Check(Previews() && Shows(icons.Answers) && store.Reaction.Remaining == TimeSpan.FromSeconds(1),
+                "reopening resumes the previews and preserves the original answer deadline");
             setTime(8000);
-            panel.RefreshPortrait();
-            Check(!Playing(portrait) && portrait.Source == icons.Active && Playing(row[1]) == animated,
-                "the title returns to work while the independent preview continues");
+            Refresh();
+            Check(Previews() && Shows(icons.Attention), "the desktop and title return to attention while previews continue");
+            Finish(Lane.Attention);
+            Check(Shows(icons.Active), "clearing attention restores the running loop");
+            Finish(Lane.Running);
+            Check(store.Overview.Count(Lane.Answers) > 0 && portrait.Source == icons.Quiet && !Playing(portrait)
+                && !desktop.HasAnimatedProperties && Hint(portrait) == animated, "only older answers remain, so both switch to idle");
+            Show(false);
+            Check(!Hint(portrait), "hiding also stops the idle hint");
+            Show(true);
+            Check(Hint(portrait) == animated && Previews(), "reopening restores idle and the separate previews");
         }
         finally { host.Close(); }
     }

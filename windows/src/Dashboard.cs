@@ -180,13 +180,13 @@ sealed class Dashboard : UserControl
     public void RefreshPortrait(Overview? overview = null)
     {
         if (statusPortrait != null && store.Look.Pet is StatusPet icons)
-            statusPortrait.Refresh(icons.Select(overview ?? store.Overview, store.Reaction.Active));
+            statusPortrait.Refresh(icons.State(overview ?? store.Overview, store.Reaction.Active));
     }
 
     FrameworkElement TitleBar()
     {
         statusPortrait = store.Look.Pet is StatusPet icons
-            ? new StatusImage(icons.Quiet, 32, icons, store.Reaction) : null;
+            ? new StatusImage(icons, TaskIcon.Quiet, 32, store.Reaction) : null;
         FrameworkElement portrait = statusPortrait ?? (FrameworkElement)new PetPortrait(store.Look.Pet, 0.36) { IsTight = true };
         var pet = kit.Plain(portrait, "换皮肤和主题", () => LookWanted?.Invoke());
         pet.ToolTip = "换皮肤和主题";
@@ -336,7 +336,7 @@ sealed class Dashboard : UserControl
     FrameworkElement Empty(string text)
     {
         FrameworkElement pet = store.Look.Pet is StatusPet icons
-            ? new StatusImage(icons.Quiet, 66)
+            ? new StatusImage(icons, TaskIcon.Quiet, 66, isPlaceholder: true)
             : new PetPortrait(store.Look.Pet, 0.8, new Pose { Asleep = true }) { HorizontalAlignment = HorizontalAlignment.Center };
         var words = kit.Text(text, Colors.Muted);
         words.HorizontalAlignment = HorizontalAlignment.Center;

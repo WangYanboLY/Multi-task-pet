@@ -1,9 +1,15 @@
 Agent Pet · 奶龙主题素材
 
-此主题为非官方内容，三张静图和一张 GIF 按原样随应用附带。角色名称、形象与图片归各自权利人所有。
+此主题为非官方内容，三张静图和三张 GIF 按原样随应用附带。角色名称、形象与图片归各自权利人所有。
 项目与相关权利人及 OpenAI 没有隶属、合作、授权、赞助或背书关系。
 项目的 MIT 许可仅适用于本项目代码，不为下列第三方图片授予许可。
 使用或分发前请核对上游说明和必要许可，遇权利人异议请停止使用或传播。
+
+奶龙敲键盘 · Nailoong official / GIPHY
+https://giphy.com/stickers/transparent-74A4AsZkh02DYeE0Gv
+
+奶龙举双爪 · Nailoong official / GIPHY
+https://giphy.com/stickers/transparent-j88ESnEBlgrvdwFkZz
 
 奶龙站姿 · Forktomorrow/nailong-image-transform-skill
 https://github.com/Forktomorrow/nailong-image-transform-skill/blob/90b31c7cec22a13646db5044931467c62046cfd2/docs/assets/nailong-ui/stand.png

@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Media;
 
 namespace AgentPet;
 
@@ -54,7 +53,7 @@ sealed class LookPicker : UserControl
         (tabs.Height, tabs.Margin) = (46, new Thickness(14, 0, 14, 0));
         Panel.SetZIndex(tabs, 1);
 
-        // The three task pictures stand in a single row, and their page is only as tall as that.
+        // Task pictures stand in a single row, and their page is only as tall as that.
         var icons = pets.Count == 1 ? pets[0] as StatusPet : null;
         Height = icons == null ? 432 : double.NaN;
         var cells = icons == null ? PetGrid(kit) : StatusGallery(icons);
@@ -68,15 +67,16 @@ sealed class LookPicker : UserControl
 
     static FrameworkElement StatusGallery(StatusPet icons)
     {
-        var row = new UniformGrid { Columns = 3, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
-        Add(icons.Active, "原版奶龙");
-        Add(icons.Answers, "捧腹奶蛙", icons);
-        Add(icons.Quiet, "绿眼奶蛋");
+        var row = new UniformGrid { Columns = 4, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
+        Add(TaskIcon.Active, "奶龙敲键盘");
+        Add(TaskIcon.Attention, "奶龙举双爪");
+        Add(TaskIcon.Answers, "捧腹奶蛙");
+        Add(TaskIcon.Quiet, "绿眼奶蛋");
         return row;
 
-        void Add(ImageSource image, string name, StatusPet? preview = null)
+        void Add(TaskIcon state, string name)
         {
-            var icon = new StatusImage(image, 98, preview);
+            var icon = new StatusImage(icons, state, 98);
             icon.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(icon, name);
             row.Children.Add(icon);

@@ -20,12 +20,14 @@ sealed class PetView : FrameworkElement
     const double Headroom = 32, CircleLift = 16;
     static readonly (Lane Lane, Point Center, double Diameter)[] Circles =
         [(Lane.Running, new(20.5, 22), 21), (Lane.Answers, new(51, 25.5), 29), (Lane.Attention, new(79, 14), 23)];
-    static readonly DependencyProperty AnswerFrameProperty = DependencyProperty.Register(
-        "AnswerFrame", typeof(BitmapSource), typeof(PetView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    static readonly DependencyProperty StatusFrameProperty = DependencyProperty.Register(
+        "StatusFrame", typeof(BitmapSource), typeof(PetView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     readonly Store store;
+    readonly IdleIndicator idle = new();
+    Overview overview;
     Motion? motion;
-    AnimationClock? answerAnimation;
+    AnimationClock? statusAnimation;
     Pet pet;
     (PixelPet From, int Step)? morph;
     int answers;
@@ -34,6 +36,7 @@ sealed class PetView : FrameworkElement
     {
         this.store = store;
         pet = store.Look.Pet;
+        overview = store.Overview;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         Loaded += (_, _) =>
         {
@@ -49,10 +52,11 @@ sealed class PetView : FrameworkElement
             motion?.Stop();
             motion = null;
             morph = null;
+            idle.Show(false);
             Play(null);
         };
-        IsVisibleChanged += (_, _) => UpdatePlayback();
-        answers = store.Overview.Count(Lane.Answers);
+        IsVisibleChanged += (_, _) => { UpdatePlayback(); InvalidateVisual(); };
+        answers = overview.Count(Lane.Answers);
         AutomationProperties.SetAutomationId(this, "pet");
         Refresh();
     }
@@ -70,7 +74,8 @@ sealed class PetView : FrameworkElement
     public void Refresh()
     {
         if (pet != store.Look.Pet) ChangeTo(store.Look.Pet);
-        var overview = store.Overview;
+        // The task list only changes on refresh. Reuse its counts across GIF frames.
+        overview = store.Overview;
         if (motion != null)
         {
             motion.IsWorking = overview.Count(Lane.Running) > 0;
@@ -86,24 +91,39 @@ sealed class PetView : FrameworkElement
 
     void AnimationPreferenceChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) UpdatePlayback();
+        if (e.PropertyName != nameof(SystemParameters.ClientAreaAnimation)) return;
+        UpdatePlayback();
+        InvalidateVisual();
     }
 
-    void UpdatePlayback() => Play(IsLoaded && IsVisible && answers > 0 && pet is StatusPet icons
-        ? icons.ReactionClock(store.Reaction) : null);
+    void UpdatePlayback()
+    {
+        if (!IsLoaded || !IsVisible || pet is not StatusPet icons || !SystemParameters.ClientAreaAnimation)
+        {
+            idle.Show(false);
+            Play(null);
+            return;
+        }
+        var state = icons.State(overview, store.Reaction.Active);
+        idle.Show(state == TaskIcon.Quiet);
+        Play(icons.ClockFor(state, store.Reaction));
+    }
 
     /// <summary>Reads the GIF while nothing else is going on, so that the first laugh does not wait for it.</summary>
     void ReadAnimation()
     {
-        if (pet is StatusPet icons) Dispatcher.BeginInvoke(() => icons.AnswerAnimation(true, SystemParameters.ClientAreaAnimation), DispatcherPriority.ApplicationIdle);
+        if (pet is StatusPet icons) Dispatcher.BeginInvoke(() =>
+        {
+            if (IsLoaded && IsVisible && pet == icons) icons.AnswerAnimation(true, SystemParameters.ClientAreaAnimation);
+        }, DispatcherPriority.ApplicationIdle);
     }
 
     void Play(AnimationClock? next)
     {
         // The shared deadline can move without restarting the current frame.
-        if (answerAnimation == next) return;
-        answerAnimation = next;
-        ApplyAnimationClock(AnswerFrameProperty, next);
+        if (statusAnimation == next) return;
+        statusAnimation = next;
+        ApplyAnimationClock(StatusFrameProperty, next);
     }
 
     Motion StartMotion()
@@ -158,7 +178,6 @@ sealed class PetView : FrameworkElement
         var density = Unit * Paint.Dpi(this);
         var pose = motion?.Pose ?? default;
         var theme = store.Look.Theme;
-        var overview = store.Overview;
         var rise = pose.Lift * 3.5;
         double Snap(double length) => Paint.Snap(length, density);
 
@@ -166,11 +185,13 @@ sealed class PetView : FrameworkElement
         dc.PushTransform(new TranslateTransform(0, Snap(Headroom)));
         if (pet is StatusPet icons)
         {
-            var image = GetValue(AnswerFrameProperty) as BitmapSource ?? icons.Select(overview, store.Reaction.Active);
+            var image = GetValue(StatusFrameProperty) as BitmapSource ?? icons.Select(overview, store.Reaction.Active);
             var fit = 1.14 * Math.Min(114.0 / image.PixelWidth, 82.0 / image.PixelHeight);
             var w = fit * image.PixelWidth;
             var h = fit * image.PixelHeight;
+            dc.PushTransform(idle.Offset);
             dc.DrawImage(image, new Rect(54.34 - w / 2, 117.5 - h, w, h));
+            dc.Pop();
         }
         else
         {

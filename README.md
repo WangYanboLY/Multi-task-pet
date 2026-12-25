@@ -47,12 +47,13 @@ open "$HOME/Applications/Agent Pet.app"
 | 任务状态 | 显示图片 |
 | --- | --- |
 | 刚收到新回答 | 捧腹大笑的奶蛙 |
-| 笑完后还有进行中或需要处理的任务 | 原版奶龙 |
-| 笑完后没有进行中或需要处理的任务 | 绿眼小嘴的奶蛋 |
+| 有任务需要处理，即使另有任务在运行 | 奶龙举起双爪 |
+| 只有进行中的任务，或另有旧未读 | 奶龙敲键盘 |
+| 没有进行中和需要处理的任务 | 绿眼奶蛋每隔 5 秒轻颤一下 |
 
-打开奶龙选宠页，中间的奶蛙会循环播放捧腹大笑的动图。任务面板左上角的头像和桌宠在收到新回答时一起笑，打开面板不会重新计时。开启 Mac 的「减少动态效果」或关闭 Windows 动画效果时，三处都显示静图。
+桌宠和任务面板左上角的头像同步切换。打开面板不会重新计时。选宠页并排预览四种状态，不影响桌面提醒。开启 Mac 的「减少动态效果」或关闭 Windows 动画效果时，三处都显示静图。
 
-三张静图和一张 GIF 随 Mac 和 Windows 版一起提供，右键选择「奶龙」就能用，不用另外下载，也不联网。图片来自文末致谢里的独立项目，来源和校验值记在 `skins/nai/sources.json`，权利说明见 `skins/nai/NOTICE.txt`。
+三张静图和三张 GIF 随 Mac 和 Windows 版一起提供，右键选择「奶龙」就能用，不用另外下载，也不联网。来源和校验值记在 `skins/nai/sources.json`，权利说明见 `skins/nai/NOTICE.txt`。
 
 旧的「奶龙」自定义主题如果只含「原版奶龙」「哈哈大笑的奶龙」「奶蛋」三个目录，会自动合并为这一项，原文件保留。其他自选图片照常显示。
 
@@ -136,8 +137,10 @@ Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变
 
 ## 致谢
 
-感谢下列项目提供的静图和动图，素材按原样随应用附带。图片和角色的权利归各自权利人所有，本项目的 MIT 许可仅适用于项目代码，不为这些图片授权。本项目与相关权利人及 OpenAI 无隶属或赞助关系。请查阅[上游的素材使用说明](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/ASSET-USAGE.md)。
+感谢以下创作者和项目提供的静图和动图，素材按原样随应用附带。图片和角色的权利归各自权利人所有，本项目的 MIT 许可仅适用于项目代码，不为这些图片授权。本项目与相关权利人及 OpenAI 无隶属或赞助关系。请查阅[上游的素材使用说明](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/ASSET-USAGE.md)。
 
+- [奶龙敲键盘 · Nailoong official / GIPHY](https://giphy.com/stickers/transparent-74A4AsZkh02DYeE0Gv)
+- [奶龙举双爪 · Nailoong official / GIPHY](https://giphy.com/stickers/transparent-j88ESnEBlgrvdwFkZz)
 - [奶龙站姿 · Forktomorrow/nailong-image-transform-skill](https://github.com/Forktomorrow/nailong-image-transform-skill/blob/90b31c7cec22a13646db5044931467c62046cfd2/docs/assets/nailong-ui/stand.png)
 - [捧腹大笑动图 · lyhkevin/Codex_pet_naiwa](https://github.com/lyhkevin/Codex_pet_naiwa/blob/aa6dc78ab2c623d28274b232101cc1270e928204/gifs/extras/belly-laugh-full.gif)
 - [捧腹奶蛙静图 · Tomorins/nailong-codex-pet](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png)

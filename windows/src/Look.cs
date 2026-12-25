@@ -41,38 +41,61 @@ abstract class Pet
     public string Id = "", Name = "";
 }
 
-/// <summary>One set of still images and a decoded GIF for all three windows.</summary>
-sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource quiet, string? answerGif = null) : Pet
+enum TaskIcon { Active, Attention, Answers, Quiet }
+
+/// <summary>Decode each bundled file once, on first use. The three windows reuse its frozen frames.</summary>
+sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource quiet, string? answerGif = null,
+    string? activeGif = null, string? attentionGif = null) : Pet
 {
-    readonly Lazy<ObjectAnimationUsingKeyFrames?> animation = new(() => answerGif == null ? null : AnswerGif.Load(answerGif));
+    static Lazy<ObjectAnimationUsingKeyFrames?> Gif(string? path) => new(() => path == null ? null : AnswerGif.Load(path));
+    readonly Lazy<ObjectAnimationUsingKeyFrames?> work = Gif(activeGif), request = Gif(attentionGif), reply = Gif(answerGif);
     WeakReference<AnimationClock>? playback;
+    TaskIcon playing;
     TimeSpan startedAt;
-    public BitmapSource Active { get; } = active;
+    public BitmapSource ActiveFallback { get; } = active;
+    public BitmapSource Active => work.Value?.KeyFrames[0].Value as BitmapSource ?? ActiveFallback;
     public BitmapSource Answers { get; } = answers;
     public BitmapSource Quiet { get; } = quiet;
+    public BitmapSource Attention => request.Value?.KeyFrames[0].Value as BitmapSource ?? ActiveFallback;
+
+    public BitmapSource Still(TaskIcon state) => state switch
+    {
+        TaskIcon.Answers => Answers, TaskIcon.Attention => Attention, TaskIcon.Active => Active, _ => Quiet
+    };
+
+    public ObjectAnimationUsingKeyFrames? Animation(TaskIcon state, bool allowMotion) => !allowMotion ? null : state switch
+    {
+        TaskIcon.Answers => reply.Value, TaskIcon.Attention => request.Value, TaskIcon.Active => work.Value, _ => null
+    };
 
     public ObjectAnimationUsingKeyFrames? AnswerAnimation(bool reacting, bool allowMotion) =>
-        reacting && allowMotion ? animation.Value : null;
+        Animation(TaskIcon.Answers, reacting && allowMotion);
 
     // The desktop and title share a clock. Only visible controls keep it alive.
     // If both were hidden, rejoin the original timeline at the elapsed time.
-    public AnimationClock? ReactionClock(AnswerReaction reaction)
+    public AnimationClock? ClockFor(TaskIcon state, AnswerReaction reaction)
     {
-        var gif = AnswerAnimation(reaction.Active, SystemParameters.ClientAreaAnimation);
+        if (state == TaskIcon.Answers && !reaction.Active) return null;
+        var gif = Animation(state, SystemParameters.ClientAreaAnimation);
         if (gif == null) return null;
-        if (startedAt == reaction.StartedAt && playback != null && playback.TryGetTarget(out var current)) return current;
+        if (playing == state && (state != TaskIcon.Answers || startedAt == reaction.StartedAt)
+            && playback != null && playback.TryGetTarget(out var current)) return current;
         var clock = gif.CreateClock();
-        clock.Controller?.SeekAlignedToLastTick(reaction.Elapsed, TimeSeekOrigin.BeginTime);
+        if (state == TaskIcon.Answers) clock.Controller?.SeekAlignedToLastTick(reaction.Elapsed, TimeSeekOrigin.BeginTime);
+        playing = state;
         startedAt = reaction.StartedAt;
         playback = new WeakReference<AnimationClock>(clock);
         return clock;
     }
 
-    public BitmapSource Select(Overview overview, bool reacting) =>
-        Select(overview.Count(Lane.Running), overview.Count(Lane.Attention), reacting && overview.Count(Lane.Answers) > 0);
+    static TaskIcon State(int running, int attention, bool reacting) =>
+        reacting ? TaskIcon.Answers : attention > 0 ? TaskIcon.Attention : running > 0 ? TaskIcon.Active : TaskIcon.Quiet;
 
-    public BitmapSource Select(int running, int attention, bool reacting) =>
-        reacting ? Answers : running > 0 || attention > 0 ? Active : Quiet;
+    public TaskIcon State(Overview overview, bool reacting) =>
+        State(overview.Count(Lane.Running), overview.Count(Lane.Attention), reacting && overview.Count(Lane.Answers) > 0);
+
+    public BitmapSource Select(Overview overview, bool reacting) => Still(State(overview, reacting));
+    public BitmapSource Select(int running, int attention, bool reacting) => Still(State(running, attention, reacting));
 }
 
 /// <summary>A pet made of colored blocks on a 32 x 23 grid.</summary>
@@ -254,8 +277,10 @@ static class Themes
             var path = Path.Combine(folder, pet.Id);
             if (Icon(path, pet, "active") is not { } active || Icon(path, pet, "answers") is not { } answers
                 || Icon(path, pet, "quiet") is not { } quiet) return null;
-            var gif = Path.GetFileName(folder) == "nai" && pet.Id == "family" ? Path.Combine(path, "answers.gif") : null;
-            return new StatusPet(active, answers, quiet, gif) { Id = pet.Id, Name = pet.Name };
+            string? Gif(string state) => Path.GetFileName(folder) == "nai" && pet.Id == "family"
+                ? Path.Combine(path, state + ".gif") : null;
+            return new StatusPet(active, answers, quiet, Gif("answers"), Gif("active"), Gif("attention"))
+                { Id = pet.Id, Name = pet.Name };
         }
         return pet.Awake is { } awake
             ? new PixelPet { Id = pet.Id, Name = pet.Name, Awake = Blocks(awake), Asleep = Blocks(pet.Asleep ?? awake), Bend = pet.Bend }
@@ -364,7 +389,14 @@ sealed class Look
     /// <summary>Picks up picture themes added while the app is running.</summary>
     public void Refresh()
     {
-        Themes = AgentPet.Themes.All();
+        // The picker refreshes custom pictures. Keep bundled task icons and their clocks intact.
+        var refreshed = AgentPet.Themes.All();
+        foreach (var theme in Themes.Where(t => t.Pets.Any(p => p is StatusPet)))
+        {
+            var index = refreshed.FindIndex(t => t.Id == theme.Id);
+            if (index >= 0) refreshed[index] = theme;
+        }
+        Themes = refreshed;
         Theme = FindTheme(Theme.Id);
         Pet = ChosenPet(Theme);
         Changed?.Invoke();
