@@ -32,7 +32,6 @@ struct PetFigure: View {
     var pose = PetPose()
     var status: TaskIcon = .active
     var animateAnswers = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -49,22 +48,68 @@ struct PetFigure: View {
                     .scaleEffect(x: 1, y: pose.bent ? 0.97 : 1, anchor: .bottom)
                     .offset(x: -1 * scale, y: 3 * scale)
             case .status(let icons):
-                Group {
-                    if animateAnswers, status == .answers, !reduceMotion, let animation = icons.answerAnimation {
-                        AnimatedAnswer(image: animation)
-                            .allowsHitTesting(false)
-                    } else {
-                        Image(nsImage: icons[status])
-                            .resizable()
-                            .interpolation(.high)
-                            .scaledToFit()
-                    }
-                }
-                .frame(width: 114 * scale, height: 82 * scale, alignment: .bottom)
-                .offset(x: -1 * scale, y: 3 * scale)
+                TaskPicture(icons: icons, status: status, animateAnswers: animateAnswers)
+                    .frame(width: 114 * scale, height: 82 * scale, alignment: .bottom)
+                    .offset(x: -1 * scale, y: 3 * scale)
             }
         }
         .frame(width: 120 * scale, height: 90 * scale, alignment: .topLeading)
+    }
+}
+
+/// The picker previews the laugh independently of the desktop and dashboard status.
+struct TaskPicture: View {
+    let icons: TaskIcons
+    let status: TaskIcon
+    var animateAnswers = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if status == .answers, animateAnswers, !reduceMotion, let animation = icons.answerAnimation {
+            AnimatedAnswer(image: animation)
+                .allowsHitTesting(false)
+        } else {
+            Image(nsImage: icons[status])
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+        }
+    }
+}
+
+/// Panels keep their content when ordered out. Pause the player until its window returns.
+private final class AnswerImageView: NSImageView {
+    private var visibility: NSKeyValueObservation?
+    var source: NSImage? {
+        didSet {
+            guard source !== oldValue else { return }
+            animates = false
+            // Each bitmap representation owns a mutable frame cursor.
+            image = source?.copy() as? NSImage
+            updatePlayback()
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        visibility = window?.observe(\.isVisible) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.updatePlayback() }
+        }
+        updatePlayback()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        animates = false
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        updatePlayback()
+    }
+
+    private func updatePlayback() {
+        animates = image != nil && window?.isVisible == true && !isHiddenOrHasHiddenAncestor
     }
 }
 
@@ -72,28 +117,23 @@ struct PetFigure: View {
 private struct AnimatedAnswer: NSViewRepresentable {
     let image: NSImage
 
-    func makeNSView(context: Context) -> NSImageView {
-        let view = NSImageView()
+    func makeNSView(context: Context) -> AnswerImageView {
+        let view = AnswerImageView()
         view.imageScaling = .scaleProportionallyUpOrDown
         view.imageAlignment = .alignBottom
         return view
     }
 
-    func updateNSView(_ view: NSImageView, context: Context) {
-        guard view.image !== image else { return }
-        // Begin each new batch of unread replies at the start of the gesture.
-        (image.representations.first as? NSBitmapImageRep)?.setProperty(.currentFrame, withValue: 0)
-        view.image = image
-        view.animates = true
+    func updateNSView(_ view: AnswerImageView, context: Context) {
+        view.source = image
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSImageView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: AnswerImageView, context: Context) -> CGSize? {
         proposal.replacingUnspecifiedDimensions(by: image.size)
     }
 
-    static func dismantleNSView(_ view: NSImageView, coordinator: ()) {
-        view.animates = false
-        view.image = nil
+    static func dismantleNSView(_ view: AnswerImageView, coordinator: ()) {
+        view.source = nil
     }
 }
 

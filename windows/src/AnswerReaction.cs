@@ -19,6 +19,8 @@ sealed class AnswerReaction
 
     public TimeSpan Remaining => until - now() is { Ticks: > 0 } left ? left : TimeSpan.Zero;
     public bool Active => Remaining > TimeSpan.Zero;
+    public TimeSpan StartedAt { get; private set; }
+    public TimeSpan Elapsed => now() - StartedAt;
 
     // Remember startup answers, answered conversations on other themes and read items too.
     // A changed reason may warrant a tray notification but is still the same answer.
@@ -28,7 +30,12 @@ sealed class AnswerReaction
         foreach (var task in waiting)
             if (task.Lane == "answers" && seen.Add((task.Id, task.Revision)) && ready && selected && unread(task)
                 && !(Times.Parse(task.UpdatedAt) < launched))
-                until = now() + TimeSpan.FromSeconds(3);
+            {
+                var arrival = now();
+                // Another answer extends the deadline without resetting playback.
+                if (arrival >= until) StartedAt = arrival;
+                until = arrival + TimeSpan.FromSeconds(3);
+            }
     }
 
     public void Cancel() => until = TimeSpan.Zero;

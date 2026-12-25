@@ -171,7 +171,7 @@ static class Live
             {
                 // A laugh would give way to another picture within these seconds.
                 var chosen = Figure(pet);
-                Thread.Sleep(4000);
+                CheckPreview(Boxes().Last());
                 Check(!Differ(chosen, Figure(pet)), "choosing 奶龙 does not replay the answers that are already unread");
             }
             Thread.Sleep(700);
@@ -220,6 +220,30 @@ static class Live
         Check(collectors.Count == 1 && Wait(() => collectors.All(process => process.HasExited), 8), "the collector ends with the app");
     }
 
+    /// <summary>Sample inside the middle cell, away from the tabs and the two still pictures.</summary>
+    static void CheckPreview(Native.Box picker)
+    {
+        var middle = new Rectangle(picker.Left + picker.Width * 2 / 5, picker.Top + picker.Height / 2,
+            picker.Width / 5, picker.Height * 3 / 8);
+        int Frames()
+        {
+            var pictures = new List<int[]>();
+            var watch = Stopwatch.StartNew();
+            do
+            {
+                var shown = ScreenPixels(middle);
+                if (pictures.All(other => Differ(other, shown))) pictures.Add(shown);
+                Thread.Sleep(70);
+            } while (watch.ElapsedMilliseconds < 1200);
+            return pictures.Count;
+        }
+        var first = Frames();
+        Thread.Sleep(2000);
+        var later = Frames();
+        Check(System.Windows.SystemParameters.ClientAreaAnimation ? first >= 3 && later >= 3 : first == 1 && later == 1,
+            $"the picker follows animation preferences even beyond three seconds, {first} then {later} distinct pictures");
+    }
+
     /// <summary>The pet laughs for three seconds at a new answer and at nothing else.</summary>
     static void Laughs(Native.Box pet, Action answer, Action pointAtPet)
     {
@@ -237,9 +261,29 @@ static class Live
         Check(PetName().Contains("新回答 5") && !Differ(standing, Figure(pet)), "then the pet at work is back by itself, with five answers still unread");
         Check(Laugh(pet, standing, 7).Seconds == 0, "and the next polls do not repeat the laugh");
 
-        // Read everything, and wait for one more answer with the panel open on its lane.
+        // Watch just the title button, independent of changes in the list and the tray.
         pointAtPet();
-        Wait(() => Boxes().Count == 2, 5);
+        var box = System.Windows.Rect.Empty;
+        var found = Wait(() =>
+        {
+            box = Part("换皮肤和主题")?.Current.BoundingRectangle ?? System.Windows.Rect.Empty;
+            return box.Width > 0 && box.Height > 0;
+        }, 5);
+        Check(found, "the panel shows its pet button");
+        if (found)
+        {
+            Thread.Sleep(400);
+            var portrait = Rectangle.Round(new RectangleF((float)box.Left, (float)box.Top, (float)box.Width, (float)box.Height));
+            int[] Title() => ScreenPixels(portrait);
+            var atWork = Title();
+            answer();
+            var result = Watch(Title, atWork, 15);
+            Check(result.Seconds is > 2.3 and < 4 && !Differ(atWork, Title()),
+                $"the title reacts and returns to work after {result.Seconds:0.00} s");
+            Check(animated ? result.Pictures >= 3 : result.Pictures == 1,
+                $"the actual title follows the Windows animation setting, {result.Pictures} distinct pictures");
+        }
+        // Read everything, and wait for one more answer with the panel open on its lane.
         Press("新回答 5");
         Press("Claude 4");
         Press("全部已读");
@@ -282,16 +326,19 @@ static class Live
     /// Waits for anything but the standing pet and says for how many seconds it showed, in how many different pictures.
     /// Zero when nothing came until the patience was over. One that does not end is cut off after six seconds.
     /// </summary>
-    static (double Seconds, int Pictures) Laugh(Native.Box pet, int[] standing, double patience)
+    static (double Seconds, int Pictures) Laugh(Native.Box pet, int[] standing, double patience) =>
+        Watch(() => Figure(pet), standing, patience);
+
+    static (double Seconds, int Pictures) Watch(Func<int[]> sample, int[] standing, double patience)
     {
         var clock = Stopwatch.StartNew();
-        for (; !Differ(standing, Figure(pet)); Thread.Sleep(20))
+        for (; !Differ(standing, sample()); Thread.Sleep(20))
             if (clock.Elapsed.TotalSeconds > patience) return (0, 0);
         clock.Restart();
         var pictures = new List<int[]>();
         for (; clock.Elapsed.TotalSeconds < 6; Thread.Sleep(20))
         {
-            var shown = Figure(pet);
+            var shown = sample();
             if (!Differ(standing, shown)) break;
             if (pictures.All(other => Differ(other, shown))) pictures.Add(shown);
         }
@@ -302,8 +349,13 @@ static class Live
     static int[] Figure(Native.Box pet)
     {
         var circles = pet.Height * 60 / 158;
-        using var picture = new Bitmap(pet.Width, pet.Height - circles, PixelFormat.Format32bppRgb);
-        using (var canvas = Graphics.FromImage(picture)) canvas.CopyFromScreen(pet.Left, pet.Top + circles, 0, 0, picture.Size);
+        return ScreenPixels(new Rectangle(pet.Left, pet.Top + circles, pet.Width, pet.Height - circles));
+    }
+
+    static int[] ScreenPixels(Rectangle region)
+    {
+        using var picture = new Bitmap(region.Width, region.Height, PixelFormat.Format32bppRgb);
+        using (var canvas = Graphics.FromImage(picture)) canvas.CopyFromScreen(region.Location, System.Drawing.Point.Empty, picture.Size);
         var data = picture.LockBits(new Rectangle(System.Drawing.Point.Empty, picture.Size), ImageLockMode.ReadOnly, picture.PixelFormat);
         var pixels = new int[data.Stride / 4 * data.Height];
         Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);

@@ -25,7 +25,7 @@ sealed class PetView : FrameworkElement
 
     readonly Store store;
     Motion? motion;
-    ObjectAnimationUsingKeyFrames? answerAnimation;
+    AnimationClock? answerAnimation;
     Pet pet;
     (PixelPet From, int Step)? morph;
     int answers;
@@ -89,8 +89,8 @@ sealed class PetView : FrameworkElement
         if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) UpdatePlayback();
     }
 
-    void UpdatePlayback() => Play(IsLoaded && IsVisible && pet is StatusPet icons
-        ? icons.AnswerAnimation(store.Reaction.Active && answers > 0, SystemParameters.ClientAreaAnimation) : null);
+    void UpdatePlayback() => Play(IsLoaded && IsVisible && answers > 0 && pet is StatusPet icons
+        ? icons.ReactionClock(store.Reaction) : null);
 
     /// <summary>Reads the GIF while nothing else is going on, so that the first laugh does not wait for it.</summary>
     void ReadAnimation()
@@ -98,12 +98,12 @@ sealed class PetView : FrameworkElement
         if (pet is StatusPet icons) Dispatcher.BeginInvoke(() => icons.AnswerAnimation(true, SystemParameters.ClientAreaAnimation), DispatcherPriority.ApplicationIdle);
     }
 
-    void Play(ObjectAnimationUsingKeyFrames? next)
+    void Play(AnimationClock? next)
     {
         // The shared deadline can move without restarting the current frame.
         if (answerAnimation == next) return;
         answerAnimation = next;
-        BeginAnimation(AnswerFrameProperty, next);
+        ApplyAnimationClock(AnswerFrameProperty, next);
     }
 
     Motion StartMotion()

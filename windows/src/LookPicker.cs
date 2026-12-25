@@ -70,13 +70,13 @@ sealed class LookPicker : UserControl
     {
         var row = new UniformGrid { Columns = 3, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
         Add(icons.Active, "原版奶龙");
-        Add(icons.Answers, "捧腹奶蛙");
+        Add(icons.Answers, "捧腹奶蛙", icons);
         Add(icons.Quiet, "绿眼奶蛋");
         return row;
 
-        void Add(ImageSource image, string name)
+        void Add(ImageSource image, string name, StatusPet? preview = null)
         {
-            var icon = PetArt.StatusIcon(image, 98);
+            var icon = new StatusImage(image, 98, preview);
             icon.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(icon, name);
             row.Children.Add(icon);

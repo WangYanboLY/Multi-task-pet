@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Image = System.Windows.Controls.Image;
 
 namespace AgentPet;
 
@@ -33,7 +34,7 @@ static class Tests
             Environment.SetEnvironmentVariable("AGENT_PET_HOME", home);
             foreach (var name in new[] { "tasks.json", "conversations.json", "resolved-tasks.json", "thoughts.jsonl" })
                 File.Copy(Path.Combine(demo, name), Path.Combine(home, name));
-            _ = new Application();
+            _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             Rules(home);
             Draw(arguments[1]);
         }
@@ -148,7 +149,8 @@ static class Tests
         Check(See(Answer("a", "2"), Answer("b", "1")) && reaction.Remaining == TimeSpan.FromSeconds(3),
             "the next answer in a conversation shows for three seconds, with as many unread as before");
         Check(After(2) && See(Answer("a", "2"), Answer("b", "1")) && reaction.Remaining == TimeSpan.FromSeconds(1), "polling does not prolong it");
-        Check(See(Answer("a", "2"), Answer("d", "1")) && reaction.Remaining == TimeSpan.FromSeconds(3), "another new answer starts the three seconds again");
+        Check(See(Answer("a", "2"), Answer("d", "1")) && reaction.Remaining == TimeSpan.FromSeconds(3)
+            && reaction.Elapsed == TimeSpan.FromSeconds(2), "another new answer extends the deadline without restarting the GIF");
         Check(After(2.99) && !After(0.01), "then it is over, although both are still unread");
         Check(!See(Answer("a", "1"), Answer("b", "1"), Answer("a", "2"), Answer("d", "1")), "answers that come back do not repeat it");
 
@@ -265,7 +267,8 @@ static class Tests
     static void Draw(string folder)
     {
         Directory.CreateDirectory(folder);
-        var store = new Store();
+        var clock = TimeSpan.Zero;
+        var store = new Store(() => clock);
         store.Tasks.Reload();
         store.Library.Reload();
         var reloads = 0;
@@ -282,28 +285,34 @@ static class Tests
         Check(words.OrderBy(word => word, StringComparer.Ordinal).SequenceEqual(store.Look.Themes.Select(theme => theme.Name)
             .Concat(new[] { tasks.Pets[0].Name }).OrderBy(word => word, StringComparer.Ordinal)),
             "only the picker title and theme tabs have visible labels");
-        var images = Parts(picker).OfType<System.Windows.Controls.Image>().ToList();
+        var images = Parts(picker).OfType<Image>().ToList();
         Check(images.Count == 3 && images.All(image => image.Source != null && image.Visibility == Visibility.Visible
             && image.ActualHeight > 0 && image.ToolTip == null && !string.IsNullOrEmpty(AutomationProperties.GetName(image))),
             "three task pictures have accessible names without captions or tooltips");
-        Check(images.Any(image => image.Source == ((StatusPet)tasks.Pets[0]).Answers), "the picker keeps the still answer preview");
+        var icons = (StatusPet)tasks.Pets[0];
+        Check(images.Select(image => image.GetAnimationBaseValue(Image.SourceProperty))
+            .SequenceEqual(new object[] { icons.Active, icons.Answers, icons.Quiet }),
+            "the picker keeps all three still fallbacks in order, including the GIF's fallback");
         Check(picker.ActualHeight is > 250 and < 270, $"the task page is only as tall as its row, {picker.ActualHeight:0}");
 
         // The portrait in the title follows the pet, even while nothing else in the panel changes.
-        var icons = (StatusPet)tasks.Pets[0];
-        ImageSource Portrait() => Parts(dashboard).OfType<System.Windows.Controls.Image>().First().Source;
+        ImageSource Portrait() => Parts(dashboard).OfType<Image>().First().Source;
         dashboard.Show(Lane.Answers);
         Save(dashboard, 1, folder, "nai-unread");
         Save(new PetView(store), 1, folder, "nai-unread-pet");
-        Check(store.Overview.Count(Lane.Answers) > 0 && Portrait() == icons.Active, "unread answers alone leave the dragon in the title");
+        Check(store.Overview.Count(Lane.Answers) > 0 && Portrait() == icons.Active, "work and older unread answers leave the dragon in the title");
         store.Reaction.Observe([new AgentTask { Id = "codex:new", Source = "Codex", Lane = "answers", AnswerRevision = "1" }], DateTimeOffset.Now, true, true, _ => true);
         dashboard.RefreshPortrait();
         Check(Portrait() == icons.Answers, "a new answer reaches the title at once");
         Save(dashboard, 1, folder, "nai-new-answer");
         Save(new PetView(store), 1, folder, "nai-new-answer-pet");
-        store.Reaction.Cancel();
+        clock = TimeSpan.FromMilliseconds(2999);
         dashboard.RefreshPortrait();
-        Check(Portrait() == icons.Active, "and leaves it when the reaction is over");
+        Check(Portrait() == icons.Answers, "the panel still shows the answer at 2,999 ms");
+        clock = TimeSpan.FromSeconds(3);
+        dashboard.RefreshPortrait();
+        Check(Portrait() == icons.Active && store.Overview.Count(Lane.Answers) > 0, "the title returns to work at 3,000 ms with unread answers left");
+        StatusWindows(store, icons, milliseconds => clock = TimeSpan.FromMilliseconds(milliseconds));
         Parts(dashboard).OfType<PressButton>().Single(button => AutomationProperties.GetName(button) == "立即刷新")
             .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Check(reloads == 1, "the refresh button reads everything the way a poll does");
@@ -358,6 +367,50 @@ static class Tests
                 Check(IsTidy(dashboard, theme) && IsTidy(picker, theme), $"{theme.Name} at {scale:0%}: nothing covers a title and nothing is cut off");
             }
         }
+    }
+
+    /// <summary>Exercise real WPF visibility changes without activating a window or changing Windows preferences.</summary>
+    static void StatusWindows(Store store, StatusPet icons, Action<int> setTime)
+    {
+        var picker = new LookPicker(store.Look);
+        var panel = new Dashboard(store);
+        var host = new Window
+        {
+            ShowActivated = false, ShowInTaskbar = false, Opacity = 0, WindowStyle = WindowStyle.None,
+            Content = new System.Windows.Controls.StackPanel { Children = { picker, panel } }
+        };
+        void Show(bool visible)
+        {
+            if (visible) host.Show(); else host.Hide();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+        static bool Playing(Image image) => DependencyPropertyHelper.GetValueSource(image, Image.SourceProperty).IsAnimated;
+        var animated = SystemParameters.ClientAreaAnimation;
+        try
+        {
+            Show(true);
+            var row = Parts(picker).OfType<StatusImage>().ToArray();
+            var portrait = Parts(panel).OfType<StatusImage>().First();
+            Check(row.Length == 3 && !Playing(row[0]) && Playing(row[1]) == animated && !Playing(row[2])
+                && !store.Reaction.Active && !Playing(portrait), "only the middle preview can play, independently of new answers");
+            setTime(5000);
+            store.Reaction.Observe([new AgentTask { Id = "codex:visible", Source = "Codex", Lane = "answers", AnswerRevision = "1" }],
+                DateTimeOffset.Now, true, true, _ => true);
+            panel.RefreshPortrait();
+            Check(Playing(portrait) == animated && portrait.GetAnimationBaseValue(Image.SourceProperty) == icons.Answers,
+                "the title plays for a new answer or uses its still fallback when effects are off");
+            Show(false);
+            Check(!Playing(row[1]) && !Playing(portrait), "hiding both views detaches their animation clocks");
+            setTime(7000);
+            Show(true);
+            Check(Playing(row[1]) == animated && Playing(portrait) == animated && store.Reaction.Remaining == TimeSpan.FromSeconds(1),
+                "reopening resumes the preview and preserves the original answer deadline");
+            setTime(8000);
+            panel.RefreshPortrait();
+            Check(!Playing(portrait) && portrait.Source == icons.Active && Playing(row[1]) == animated,
+                "the title returns to work while the independent preview continues");
+        }
+        finally { host.Close(); }
     }
 
     /// <summary>The title keeps clear of the tape or clasp, and every text got the room it asked for.</summary>

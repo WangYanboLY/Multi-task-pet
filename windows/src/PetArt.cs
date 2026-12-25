@@ -40,17 +40,6 @@ static class PetArt
         }
     }
 
-    public static System.Windows.Controls.Image StatusIcon(ImageSource image, double size)
-    {
-        var icon = new System.Windows.Controls.Image
-        {
-            Source = image, Stretch = Stretch.Uniform, Width = size, Height = size,
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
-        return icon;
-    }
-
     static void Blocks(DrawingContext dc, IReadOnlyList<PixelPet.Block> blocks, double scale, double density)
     {
         double cell = Cell(scale, density), rim = Paint.Snap(Math.Max(scale, 0.5), density);

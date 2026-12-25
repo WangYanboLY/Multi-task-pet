@@ -104,20 +104,18 @@ struct LookPicker: View {
     /// The three pictures alone. Their names are only read aloud.
     private func statusGallery(_ icons: TaskIcons) -> some View {
         HStack(spacing: 8) {
-            picture(icons.active, "原版奶龙")
-            picture(icons.answers, "捧腹奶蛙")
-            picture(icons.quiet, "绿眼奶蛋")
+            picture(icons, .active, "原版奶龙")
+            picture(icons, .answers, "捧腹奶蛙")
+            picture(icons, .quiet, "绿眼奶蛋")
         }
         .frame(height: 126)
     }
 
-    private func picture(_ image: NSImage, _ name: String) -> some View {
-        Image(nsImage: image)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
+    private func picture(_ icons: TaskIcons, _ status: TaskIcon, _ name: String) -> some View {
+        TaskPicture(icons: icons, status: status)
             .frame(width: 98, height: 98)
             .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(name)
     }
 }

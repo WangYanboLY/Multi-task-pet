@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -40,16 +41,32 @@ abstract class Pet
     public string Id = "", Name = "";
 }
 
-/// <summary>Static icons for every surface, with a short new-answer animation on the desktop.</summary>
+/// <summary>One set of still images and a decoded GIF for all three windows.</summary>
 sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource quiet, string? answerGif = null) : Pet
 {
     readonly Lazy<ObjectAnimationUsingKeyFrames?> animation = new(() => answerGif == null ? null : AnswerGif.Load(answerGif));
+    WeakReference<AnimationClock>? playback;
+    TimeSpan startedAt;
     public BitmapSource Active { get; } = active;
     public BitmapSource Answers { get; } = answers;
     public BitmapSource Quiet { get; } = quiet;
 
     public ObjectAnimationUsingKeyFrames? AnswerAnimation(bool reacting, bool allowMotion) =>
         reacting && allowMotion ? animation.Value : null;
+
+    // The desktop and title share a clock. Only visible controls keep it alive.
+    // If both were hidden, rejoin the original timeline at the elapsed time.
+    public AnimationClock? ReactionClock(AnswerReaction reaction)
+    {
+        var gif = AnswerAnimation(reaction.Active, SystemParameters.ClientAreaAnimation);
+        if (gif == null) return null;
+        if (startedAt == reaction.StartedAt && playback != null && playback.TryGetTarget(out var current)) return current;
+        var clock = gif.CreateClock();
+        clock.Controller?.SeekAlignedToLastTick(reaction.Elapsed, TimeSeekOrigin.BeginTime);
+        startedAt = reaction.StartedAt;
+        playback = new WeakReference<AnimationClock>(clock);
+        return clock;
+    }
 
     public BitmapSource Select(Overview overview, bool reacting) =>
         Select(overview.Count(Lane.Running), overview.Count(Lane.Attention), reacting && overview.Count(Lane.Answers) > 0);

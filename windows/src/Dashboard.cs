@@ -11,7 +11,7 @@ using System.Windows.Media;
 namespace AgentPet;
 
 /// <summary>Everything the pet and its windows show.</summary>
-sealed class Store
+sealed class Store(Func<TimeSpan>? clock = null)
 {
     public readonly TaskStore Tasks = new();
     public readonly Handled Handled = new();
@@ -19,7 +19,7 @@ sealed class Store
     public readonly Thoughts Thoughts = new();
     public readonly Library Library = new();
     public readonly Look Look = new();
-    public readonly AnswerReaction Reaction = new();
+    public readonly AnswerReaction Reaction = new(clock);
 
     public Overview Overview => new(Tasks.Tasks, Handled, Read);
 
@@ -52,7 +52,7 @@ sealed class Dashboard : UserControl
     Category category = Category.Claude;
     string feedback = "", shown = "";
     Kit kit = null!;
-    Image? statusPortrait;
+    StatusImage? statusPortrait;
 
     public Dashboard(Store store)
     {
@@ -144,6 +144,8 @@ sealed class Dashboard : UserControl
         Put(Edge(kit.Rule(), VerticalAlignment.Top), 3, 1);
         Put(Edge(kit.Rule(), VerticalAlignment.Bottom), 3, 1);
         Put(Composer(), 4);
+        // Changing tabs or typing into search must not replace the playing portrait.
+        title.Child = TitleBar();
         Content = new Grid { Children = { new WindowFrame(kit.Theme, layout), confetti } };
         Fill();
     }
@@ -153,7 +155,7 @@ sealed class Dashboard : UserControl
     {
         shown = Signature();
         var overview = store.Overview;
-        title.Child = TitleBar(overview);
+        RefreshPortrait(overview);
         lanes.Child = LaneBar(overview);
         tabs.Child = SourceTabs(overview);
         if (lane is { } one) page.Child = LaneList(one, overview);
@@ -175,16 +177,16 @@ sealed class Dashboard : UserControl
     // The top of the panel.
 
     /// <summary>The answer reaction can end while the user is interacting with a row.</summary>
-    public void RefreshPortrait()
+    public void RefreshPortrait(Overview? overview = null)
     {
         if (statusPortrait != null && store.Look.Pet is StatusPet icons)
-            statusPortrait.Source = icons.Select(store.Overview, store.Reaction.Active);
+            statusPortrait.Refresh(icons.Select(overview ?? store.Overview, store.Reaction.Active));
     }
 
-    FrameworkElement TitleBar(Overview overview)
+    FrameworkElement TitleBar()
     {
         statusPortrait = store.Look.Pet is StatusPet icons
-            ? PetArt.StatusIcon(icons.Select(overview, store.Reaction.Active), 32) : null;
+            ? new StatusImage(icons.Quiet, 32, icons, store.Reaction) : null;
         FrameworkElement portrait = statusPortrait ?? (FrameworkElement)new PetPortrait(store.Look.Pet, 0.36) { IsTight = true };
         var pet = kit.Plain(portrait, "换皮肤和主题", () => LookWanted?.Invoke());
         pet.ToolTip = "换皮肤和主题";
@@ -334,7 +336,7 @@ sealed class Dashboard : UserControl
     FrameworkElement Empty(string text)
     {
         FrameworkElement pet = store.Look.Pet is StatusPet icons
-            ? PetArt.StatusIcon(icons.Quiet, 66)
+            ? new StatusImage(icons.Quiet, 66)
             : new PetPortrait(store.Look.Pet, 0.8, new Pose { Asleep = true }) { HorizontalAlignment = HorizontalAlignment.Center };
         var words = kit.Text(text, Colors.Muted);
         words.HorizontalAlignment = HorizontalAlignment.Center;
