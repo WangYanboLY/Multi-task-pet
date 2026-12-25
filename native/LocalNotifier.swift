@@ -12,9 +12,11 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
         let taskID: String
         let title: String
         let body: String
+        let silent: Bool
 
         /// "Claude Code · 在等你批准" over the conversation's title. A long reason moves into the body.
-        init(_ task: AgentTask) {
+        init(_ task: AgentTask, silent: Bool) {
+            self.silent = silent
             let source = SourceStyle.label(task.source, id: task.id), reason = task.reason ?? "有新回答"
             let isShort = reason.count <= 16
             taskID = task.id
@@ -34,15 +36,15 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
         center.delegate = self
     }
 
-    func notify(_ task: AgentTask) {
-        let message = Message(task)
+    func notify(_ task: AgentTask, silent: Bool = false) {
+        let message = Message(task, silent: silent)
         if let url = Self.helperURL(for: message, source: task.source), NSWorkspace.shared.open(url) { return }
         notificationLogger.notice("Source notification helper unavailable; using main app")
         deliver(message)
     }
 
     /// Called when a helper accepted a message but could not show it.
-    func notifyFromMainApp(_ task: AgentTask) { deliver(Message(task)) }
+    func notifyFromMainApp(_ task: AgentTask, silent: Bool = false) { deliver(Message(task, silent: silent)) }
 
     private static func helperURL(for message: Message, source: String) -> URL? {
         guard let category = SourceCategory.allCases.first(where: { $0.includes(source) }) else { return nil }
@@ -54,6 +56,7 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
             URLQueryItem(name: "title", value: String(message.title.prefix(80))),
             URLQueryItem(name: "body", value: String(message.body.prefix(500)))
         ]
+        if message.silent { components.queryItems?.append(URLQueryItem(name: "silent", value: "1")) }
         return components.url
     }
 
@@ -82,7 +85,7 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
         let content = UNMutableNotificationContent()
         content.title = message.title
         content.body = message.body
-        content.sound = .default
+        if !message.silent { content.sound = .default }
         content.userInfo = ["taskID": message.taskID]
         center.add(UNNotificationRequest(identifier: "agent-pet.\(UUID().uuidString)", content: content, trigger: nil)) { error in
             if let error {
@@ -93,7 +96,7 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .sound])
+        completionHandler(notification.request.content.sound == nil ? [.banner] : [.banner, .sound])
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

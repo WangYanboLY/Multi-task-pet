@@ -10,17 +10,21 @@ private struct NotificationPayload {
     let taskID: String
     let title: String
     let body: String
+    let silent: Bool
 
     init?(url: URL, expectedScheme: String) {
         guard url.scheme?.lowercased() == expectedScheme,
               url.host == "notify", url.path.isEmpty, url.fragment == nil,
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              Set(items.map(\.name)) == ["taskID", "title", "body"], items.count == 3,
+              items.count == Set(items.map(\.name)).count,
+              items.allSatisfy({ ["taskID", "title", "body"].contains($0.name)
+                  || $0 == URLQueryItem(name: "silent", value: "1") }),
               let taskID = items.first(where: { $0.name == "taskID" })?.value,
               let title = items.first(where: { $0.name == "title" })?.value,
               let body = items.first(where: { $0.name == "body" })?.value,
               !taskID.isEmpty, taskID.utf8.count <= 512,
               !title.isEmpty, title.count <= 80, body.count <= 500 else { return nil }
+        self.silent = items.contains { $0.name == "silent" }
         self.taskID = taskID
         self.title = title
         self.body = body
@@ -115,7 +119,7 @@ private final class SourceNotificationApp: NSObject, NSApplicationDelegate, UNUs
         let content = UNMutableNotificationContent()
         content.title = payload.title
         content.body = payload.body
-        content.sound = .default
+        if !payload.silent { content.sound = .default }
         content.userInfo = ["taskID": payload.taskID]
         let request = UNNotificationRequest(
             identifier: "agent-pet.source.\(UUID().uuidString)",
@@ -140,6 +144,7 @@ private final class SourceNotificationApp: NSObject, NSApplicationDelegate, UNUs
         components.scheme = "agentpet"
         components.host = "notification-failed"
         components.queryItems = [URLQueryItem(name: "taskID", value: payload.taskID)]
+        if payload.silent { components.queryItems?.append(URLQueryItem(name: "silent", value: "1")) }
         if let url = components.url, !NSWorkspace.shared.open(url) {
             helperLogger.error("Could not request fallback notification from Agent Pet")
         }
@@ -157,7 +162,7 @@ private final class SourceNotificationApp: NSObject, NSApplicationDelegate, UNUs
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .sound])
+        completionHandler(notification.request.content.sound == nil ? [.banner] : [.banner, .sound])
     }
 
     nonisolated func userNotificationCenter(

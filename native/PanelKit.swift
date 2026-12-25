@@ -43,11 +43,6 @@ struct PixelBox: Shape {
         }
         return path
     }
-
-    /// Tint over an opaque base so the border never takes on the desktop color.
-    func tinted(_ base: Color, with color: Color, opacity: Double) -> some View {
-        fill(base).overlay { fill(color.opacity(opacity)) }
-    }
 }
 
 private struct PanelFrame: ViewModifier {
@@ -61,8 +56,8 @@ private struct PanelFrame: ViewModifier {
         content.background {
             if theme.style == .pixel {
                 ZStack {
-                    if lifted { PixelBox().fill(theme.colors.ink.opacity(0.28)).offset(x: depth, y: depth) }
-                    PixelBox().tinted(theme.colors.desk, with: theme.colors.ink, opacity: 0.67)
+                    if lifted { PixelBox().fill(theme.colors.ink).offset(x: depth, y: depth) }
+                    PixelBox().fill(theme.colors.ink)
                     PixelBox().fill(fill).padding(2)
                 }
             } else {
@@ -91,7 +86,7 @@ struct PanelRule: View {
 
     var body: some View {
         Rectangle()
-            .fill(theme.colors.ink.opacity(faint ? 0.13 : (theme.style == .pixel ? 0.35 : 0)))
+            .fill(theme.colors.ink.opacity(faint ? 0.13 : (theme.style == .pixel ? 1 : 0)))
             .frame(height: theme.style == .pixel ? 2 : 1)
     }
 }
@@ -161,7 +156,7 @@ struct TabBackground: View {
     var body: some View {
         if theme.style == .pixel {
             ZStack {
-                PixelBox().tinted(theme.colors.desk, with: theme.colors.ink, opacity: 0.67)
+                PixelBox().fill(theme.colors.ink)
                 PixelBox().fill(selected ? theme.colors.paper : theme.colors.desk).padding(2)
             }
             .padding(.bottom, -6)
@@ -273,9 +268,8 @@ struct PanelWindow<Content: View>: View {
                     .clipShape(PixelBox(steps: 2))
                     .padding(4)
                     .background {
-                        PixelBox(steps: 4).fill(theme.colors.ink.opacity(0.24)).offset(x: 4, y: 4)
-                        PixelBox(steps: 4).tinted(theme.colors.desk, with: theme.colors.ink, opacity: 0.70)
-                        PixelBox(steps: 3).tinted(theme.colors.desk, with: .white, opacity: 0.68).padding(2)
+                        PixelBox(steps: 4).fill(theme.colors.ink).offset(x: Self.margin, y: Self.margin)
+                        PixelBox(steps: 4).fill(theme.colors.ink)
                     }
             } else {
                 let box = PanelBox(theme.style, .window, themeID: theme.id, motif: theme.frame?.motif)

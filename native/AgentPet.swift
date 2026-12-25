@@ -171,6 +171,8 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
     private var collectorProcess: Process?
     private var isQuitting = false
     private var shadows: AnyCancellable?
+    private var themeChange: AnyCancellable?
+    private var suona: NSSound?
     private var pendingNotificationTaskIDs: [String] = []
     private let launchedAt = Date()
     /// What the user has been told about, or nil until the first fresh snapshot.
@@ -238,9 +240,13 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
         dashboardWindow.contentView = dashboardView
         let picker = makePanel(frame: NSRect(origin: .zero, size: LookPicker.size), shadow: false)
         lookMenu = LookMenu(look: look, panel: picker, onQuit: { NSApp.terminate(nil) })
+        // Only a change of theme cancels a reaction. Reloading the current theme is harmless.
+        themeChange = look.$theme.map(\.id).removeDuplicates().dropFirst().sink { [weak self] _ in
+            self?.inbox.stopReaction()
+            self?.suona?.stop()
+        }
         // The pixel windows draw a hard shadow of their own.
         shadows = look.$theme.receive(on: DispatchQueue.main).sink { [weak self] theme in
-            if theme.id != "nai" { self?.inbox.stopReaction() }
             for window in [self?.dashboardWindow, picker] {
                 window?.hasShadow = theme.style != .pixel
                 window?.invalidateShadow()
@@ -255,14 +261,26 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
         pending.forEach(openFromNotification)
     }
 
+    private func playSuona() {
+        if suona == nil, let url = Bundle.main.url(forResource: "suona", withExtension: "wav",
+                                                  subdirectory: "skins/otto/family") {
+            suona = NSSound(contentsOf: url, byReference: false)
+        }
+        guard let suona else { return }
+        if suona.isPlaying { suona.stop() }
+        suona.currentTime = 0
+        suona.play()
+    }
+
     private func handleSnapshot(_ tasks: [AgentTask]) {
         resolutions.reconcile(tasks.map(TaskResolutionObservation.init))
         // Share the notification startup baseline, independently of notification permission.
         // This runs last: handing over a notification can take a moment, and the three seconds start here.
         let isReady = announced != nil
         defer {
-            inbox.observeAnswers(tasks, resolutions: resolutions, since: launchedAt,
-                                 allowReaction: isReady && look.theme.id == "nai")
+            let arrived = inbox.observeAnswers(tasks, resolutions: resolutions, since: launchedAt,
+                                               allowReaction: isReady && look.pet.usesOwnArtwork)
+            if arrived && look.theme.id == "otto" { playSuona() }
         }
         let waiting = tasks.filter { $0.lane == .answers || $0.lane == .attention }
         let events = Dictionary(waiting.map { ("\($0.id) \($0.revision) \($0.reason ?? "")", $0) }, uniquingKeysWith: { first, _ in first })
@@ -273,7 +291,7 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
         }
         announced = known.union(events.keys)
         for (event, task) in events where !known.contains(event) && !inbox.isRead(task) && !resolutions.isResolved(id: task.id) {
-            notifier.notify(task)
+            notifier.notify(task, silent: look.theme.id == "otto" && task.lane == .answers)
         }
     }
 
@@ -305,7 +323,10 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
                 }
             case "notification-failed":
                 let taskID = components.queryItems?.first { $0.name == "taskID" }?.value
-                if let task = store.tasks.first(where: { $0.id == taskID }) { notifier.notifyFromMainApp(task) }
+                let silent = components.queryItems?.contains(URLQueryItem(name: "silent", value: "1")) == true
+                if let task = store.tasks.first(where: { $0.id == taskID }) {
+                    notifier.notifyFromMainApp(task, silent: silent)
+                }
             default:
                 continue
             }

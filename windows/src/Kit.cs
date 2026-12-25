@@ -263,7 +263,7 @@ sealed class PressButton : Button
         }
         else if (IsChosenPet is { } isChosen)
         {
-            if (isChosen) Shapes.Spot(dc, theme, rect, colors.Running, false, dpi);
+            if (isChosen) Shapes.Spot(dc, theme, rect, theme.IsPixel ? colors.Desk : colors.Running, false, dpi);
             else if (IsMouseOver) Shapes.Spot(dc, theme, rect, Paint.Brush(colors.Desk, 0.7).Color, true, dpi);
         }
         else if (fill is { } color) Shapes.Box(dc, theme, rect, color, IsDown ? 0 : Depth, Role.Control, dpi);
@@ -293,7 +293,7 @@ sealed class RuleArt : FrameworkElement
     }
 
     protected override void OnRender(DrawingContext dc) =>
-        dc.DrawRectangle(Paint.Brush(theme.Colors.Ink, faint ? 0.13 : theme.IsPixel ? 0.35 : 0), null, new Rect(RenderSize));
+        dc.DrawRectangle(Paint.Brush(theme.Colors.Ink, faint ? 0.13 : theme.IsPixel ? 1 : 0), null, new Rect(RenderSize));
 }
 
 sealed class BadgeArt : FrameworkElement
@@ -388,21 +388,20 @@ sealed class WindowFrame : Grid
             var inside = new Rect(holder.RenderSize);
             holder.Clip = theme.IsPixel ? Shapes.StairsClip(inside, 2, Paint.Snap(2, Paint.Dpi(this))) : Shapes.Window(theme, inside);
         };
-        if (theme.IsPixel) Children.Add(new Backdrop(theme.Colors));
+        if (theme.IsPixel) Children.Add(new Backdrop(theme.Colors.Ink));
         Children.Add(holder);
         if (!theme.IsPixel) Children.Add(new Rim(theme) { Margin = holder.Margin });
     }
 
-    sealed class Backdrop(Palette colors) : FrameworkElement
+    sealed class Backdrop(Color ink) : FrameworkElement
     {
         protected override void OnRender(DrawingContext dc)
         {
             var dpi = Paint.Dpi(this);
-            double step = Paint.Snap(2, dpi), drop = Paint.Snap(4, dpi);
+            double step = Paint.Snap(2, dpi), drop = Paint.Snap(Shadow, dpi);
             var outer = new Rect(0, 0, ActualWidth - Shadow, ActualHeight - Shadow);
-            dc.DrawGeometry(Paint.Brush(colors.Ink, 0.24), null, Shapes.StairsClip(Rect.Offset(outer, drop, drop), 4, step));
-            Shapes.Stairs(dc, outer, 4, step, Paint.Mix(colors.Desk, colors.Ink, 0.7));
-            Shapes.Stairs(dc, Paint.Inset(outer, step), 3, step, Paint.Mix(colors.Desk, Colors.White, 0.68));
+            Shapes.Stairs(dc, Rect.Offset(outer, drop, drop), 4, step, ink);
+            Shapes.Stairs(dc, outer, 4, step, ink);
         }
     }
 

@@ -152,16 +152,15 @@ static class Live
         // Check each visible built-in theme in the installed app, finishing on pixel.
         var bundled = Themes.Bundled(Path.Combine(installed, "skins")).ToList();
         Check(bundled.Select(theme => theme.Id).SequenceEqual(new[] { "pixel", "line", "pencil", "nai", "otto" })
-            && bundled.Select(theme => theme.Pets.Count).SequenceEqual(new[] { 24, 9, 9, 1, 4 }),
-            "the installed picker has five groups and all 47 pets");
-        Check(bundled.Any(theme => theme.Id == "nai" && theme.Pets.Count == 1 && theme.Pets[0] is StatusPet),
-            "the installed app includes the single status pet");
+            && bundled.Select(theme => theme.Pets.Count).SequenceEqual(new[] { 24, 9, 9, 1, 1 }),
+            "the installed picker has five groups and all 44 pets");
+        Check(bundled.Where(theme => theme.Id is "nai" or "otto")
+                .All(theme => theme.Pets.Single() is StatusPet { Id: "family" } icons && icons.IsOtto == (theme.Id == "otto")),
+            "the installed app includes both status pets");
         foreach (var option in bundled.OrderBy(theme => theme.IsPixel))
         {
             var theme = option.Name;
             var key = option.Id;
-            var name = key == "otto" ? option.Pets.Single(item => item.Id == "daoli").Name
-                : option.Pets[Math.Min(1, option.Pets.Count - 1)].Name;
             using var sheet = key is "nai" or "otto" ? SheetBehind(pet) : null;
             int[]? chosen = null;
             PointAtPet();
@@ -169,22 +168,15 @@ static class Live
             Click(0x0008, 0x0010);
             Check(Wait(() => Boxes().Count == 2 && Part(theme) != null, 5), $"a right click opens the picker ({theme})");
             Press(theme);
-            // The status tab itself selects the pet. Its four pictures are a read-only preview.
-            if (option.Id != "nai") Press(name);
-            else
+            // Each status tab selects its single pet. Its pictures are a read-only preview.
+            if (key is "nai" or "otto")
             {
                 chosen = Figure(pet);
-                CheckPreview(Boxes().Last());
+                CheckPreview(Boxes().Last(), key == "otto");
             }
+            else Press(option.Pets[Math.Min(1, option.Pets.Count - 1)].Name);
             Thread.Sleep(700);
             Picture($"6-{key}-picker");
-            if (key == "otto")
-            {
-                Check(File.ReadAllText(Storage.PathOf("look.json")).Contains("\"daoli\""), "the OTTO choice is remembered separately");
-                var frames = Baseline(() => Figure(pet));
-                Check(System.Windows.SystemParameters.ClientAreaAnimation ? frames.Count >= 3 : frames.Count == 1,
-                    $"daoli on the desktop respects Windows animation preferences, {frames.Count} distinct pictures");
-            }
             var shown = Boxes().Last();
             Check(shown.Top >= area.Top && shown.Bottom <= area.Bottom, $"the whole picker is on the screen ({theme}, {shown.Height} high)");
             Check(File.ReadAllText(Storage.PathOf("look.json")).Contains($"\"{key}\""), $"{theme} is remembered");
@@ -197,7 +189,8 @@ static class Live
             Picture($"6-{key}-panel");
             Move(60, 60);
             Wait(() => Boxes().Count == 1, 5);
-            if (chosen != null) Laughs(pet, chosen, Answer, PointAtPet);
+            if (chosen != null && key == "nai") Laughs(pet, chosen, Answer, PointAtPet);
+            if (chosen != null && key == "otto") OttoReply(pet, chosen, Answer, PointAtPet);
         }
 
         // A screen that shrinks. The pet is pushed out of view first, as if that part of the screen had gone.
@@ -229,11 +222,12 @@ static class Live
         Check(collectors.Count == 1 && Wait(() => collectors.All(process => process.HasExited), 8), "the collector ends with the app");
     }
 
-    /// <summary>Read the three GIF cells twice, separated by more than the short answer reaction.</summary>
-    static void CheckPreview(Native.Box picker)
+    /// <summary>Sample the first three cells twice, separated by more than the short answer reaction.</summary>
+    static void CheckPreview(Native.Box picker, bool otto)
     {
+        var columns = otto ? 3 : 4;
         var cells = Enumerable.Range(0, 3).Select(index => new Rectangle(
-            picker.Left + picker.Width * (1 + 5 * index) / 20, picker.Top + picker.Height / 2,
+            picker.Left + picker.Width * (2 * index + 1) / (2 * columns) - picker.Width * 3 / 40, picker.Top + picker.Height / 2,
             picker.Width * 3 / 20, picker.Height * 3 / 8)).ToArray();
         int[] Frames()
         {
@@ -250,8 +244,43 @@ static class Live
         Thread.Sleep(950);
         var later = Frames();
         var animated = System.Windows.SystemParameters.ClientAreaAnimation;
-        Check(first.Concat(later).All(count => animated ? count >= 3 : count == 1),
-            $"running, attention, laugh preview frames before/after 3 s: {string.Join("/", first)}, {string.Join("/", later)}");
+        bool Valid(int[] counts) => counts.Select((count, index) =>
+            animated && (!otto || index == 0) ? count >= 3 : count == 1).All(value => value);
+        Check(Valid(first) && Valid(later),
+            $"{(otto ? "OTTO" : "奶龙")} preview frames before/after 3 s: {string.Join("/", first)}, {string.Join("/", later)}");
+    }
+
+    static void OttoReply(Native.Box pet, int[] chosen, Action answer, Action pointAtPet)
+    {
+        var attention = new List<int[]> { chosen };
+        Check(Matches(attention, Figure(pet)), "OTTO keeps the same attention picture after leaving the picker");
+        answer();
+        var (seconds, pictures) = Watch(() => Figure(pet), attention, 15);
+        Check(seconds is > 2.5 and < 3.8 && pictures == 1,
+            $"OTTO displays a single still for a new answer for {seconds:0.00} s");
+        Check(PetName().Contains("新回答 1") && Matches(attention, Figure(pet)) && Watch(() => Figure(pet), attention, 7).Seconds == 0,
+            "the unread answer stays counted without replacing attention or repeating the OTTO reaction");
+
+        // Clear just the demo requests, leaving running tasks and the old unread answer untouched.
+        var tasks = new TaskStore();
+        tasks.Reload();
+        var overview = new Overview(tasks.Tasks, new Handled(), new ReadAnswers());
+        pointAtPet();
+        Press($"需要处理 {overview.Count(Lane.Attention)}");
+        foreach (var category in Sources.All)
+        {
+            var count = overview.Count(Lane.Attention, category);
+            if (count == 0) continue;
+            Press($"{Sources.Title(category)} {count}");
+            for (var i = 0; i < count; i++) Press("标为已处理");
+        }
+        Check(Wait(() => PetName().Contains("进行中 2，新回答 1，需要处理 0"), 3), "clearing the requests leaves only work and an old answer");
+        Move(60, 60);
+        Check(Wait(() => Boxes().Count == 1, 5), "the request panel closes");
+        var idle = Baseline(() => Figure(pet));
+        Check(!Matches(idle, chosen) && (System.Windows.SystemParameters.ClientAreaAnimation ? idle.Count >= 3 : idle.Count == 1),
+            $"OTTO resumes its normal desktop picture with Windows motion preferences, {idle.Count} distinct pictures");
+        Picture("9-otto-quiet");
     }
 
     /// <summary>The pet laughs for three seconds at a new answer and at nothing else.</summary>

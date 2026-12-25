@@ -21,6 +21,7 @@ sealed class PetApp : Application
     readonly Dashboard dashboard;
     readonly Floating pet, panel, picker;
     readonly Tray tray;
+    readonly AnswerCue cue = new();
     readonly DispatcherTimer reactionEnd = new(DispatcherPriority.Render);
     readonly DateTimeOffset launched = DateTimeOffset.Now;
     /// <summary>The answers and requests already announced. Null until the first look.</summary>
@@ -32,6 +33,14 @@ sealed class PetApp : Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         store.Tasks.Reload();
         store.Library.Reload();
+        void PrepareCue()
+        {
+            if (store.Look.Pet is StatusPet { AnswerSound: { } path }) cue.Prepare(path);
+        }
+        PrepareCue();
+        store.Look.Changed += PrepareCue;
+        store.PlayAnswer += cue.Play;
+        store.StopAnswer += cue.Stop;
 
         dashboard = new Dashboard(store)
         {
@@ -71,6 +80,7 @@ sealed class PetApp : Application
         {
             SystemEvents.DisplaySettingsChanged -= OnScreensChanged;
             reactionEnd.Stop();
+            cue.Dispose();
             tray.Dispose();
             collector.Dispose();
         };
@@ -123,7 +133,7 @@ sealed class PetApp : Application
     /// <summary>Use the original deadline even if a poll or a click refreshes the windows.</summary>
     void RefreshPet()
     {
-        if (store.Look.Pet is not StatusPet || store.Overview.Count(Lane.Answers) == 0) store.Reaction.Cancel();
+        store.UpdateReaction();
         reactionEnd.Stop();
         var remaining = store.Reaction.Remaining;
         if (remaining > TimeSpan.Zero)
@@ -139,16 +149,15 @@ sealed class PetApp : Application
     {
         static string Key(AgentTask task) => $"{task.Id} {task.AnswerRevision} {task.Reason}";
         var waiting = store.Tasks.Tasks.Where(task => task.Lane is "answers" or "attention" && Sources.IsKnown(task.Source)).ToList();
-        bool Unread(AgentTask task) => !store.Handled.Contains(task.Id) && !store.Read.Contains(task);
         var ready = announced != null;
         if (announced == null)
         {
             // Whatever is already there when the pet starts is not news, nor is what an old snapshot left out.
             if (store.Tasks.GeneratedAt > launched) announced = [.. waiting.Select(Key)];
         }
-        else foreach (var task in waiting.Where(task => announced.Add(Key(task)) && Unread(task))) tray.Announce(task);
+        else foreach (var task in waiting.Where(task => announced.Add(Key(task)) && store.Unread(task))) tray.Announce(task);
         // This comes last: showing a notification can take a moment, and the three seconds start here.
-        store.Reaction.Observe(waiting, launched, ready, store.Look.Pet is StatusPet, Unread);
+        store.ObserveAnswers(waiting, launched, ready);
     }
 
     /// <summary>Opens a conversation the user picked from a notification.</summary>

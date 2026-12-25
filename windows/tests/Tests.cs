@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.Serialization;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Automation;
@@ -109,8 +110,8 @@ static class Tests
 
         var all = Themes.All();
         Check(all.Select(theme => theme.Id).SequenceEqual(new[] { "pixel", "line", "pencil", "nai", "otto" })
-            && all.Select(theme => theme.Pets.Count).SequenceEqual(new[] { 24, 9, 9, 1, 4 }),
-            "the five bundled tabs appear in order, with all 47 pets");
+            && all.Select(theme => theme.Pets.Count).SequenceEqual(new[] { 24, 9, 9, 1, 1 }),
+            "the five bundled tabs appear in order, with all 44 pets");
         foreach (var theme in all.Where(theme => theme.Id is "pixel" or "line" or "pencil"))
         {
             var isComplete = theme.Pets.All(pet => pet is PixelPet { Awake.Count: > 0 }
@@ -137,28 +138,49 @@ static class Tests
         finally { File.Delete(path); }
     }
 
+    [DataContract]
+    sealed class OttoSource
+    {
+        [DataMember(Name = "sha256", IsRequired = true)] public string Sha256 = "";
+    }
+
     static void OttoFiles(Theme theme)
     {
-        Check(theme is { Name: "OTTO", Shape: Shape.Honey }
-            && theme.Pets.Select(pet => pet.Id).SequenceEqual(new[] { "otto", "log", "daoli", "chestnut" })
-            && theme.Pets.All(pet => pet is MediaPet), "OTTO has four separately selectable pets in order");
-        var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skins", "otto");
-        var sources = File.ReadAllText(Path.Combine(root, "sources.json"));
-        using var sha = SHA256.Create();
-        bool Matches(string path) => sources.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant());
-        foreach (var pet in theme.Pets.OfType<MediaPet>())
+        if (theme is not { Name: "OTTO", Shape: Shape.Honey } || theme.Pets.Count != 1
+            || theme.Pets[0] is not StatusPet { Id: "family", Name: "OTTO", IsOtto: true } pet)
         {
-            var folder = Path.Combine(root, pet.Id);
-            using var file = File.OpenRead(Path.Combine(folder, "idle.png"));
+            Check(false, "OTTO is one status pet");
+            return;
+        }
+        var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skins", "otto");
+        var folder = Path.Combine(root, "family");
+        var sources = Storage.Read<Dictionary<string, OttoSource>>(Path.Combine(root, "sources.json"));
+        using var sha = SHA256.Create();
+        foreach (var name in new[] { "quiet.png", "quiet.gif", "answers.png", "attention.png", "suona.wav" })
+        {
+            var path = Path.Combine(folder, name);
+            Check(File.Exists(path) && sources != null && sources.TryGetValue("family/" + name, out var entry)
+                && entry.Sha256 == BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant(),
+                $"OTTO {name} ships with the app at the recorded SHA-256");
+        }
+        foreach (var (name, still) in new[] { ("quiet", pet.Quiet), ("answers", pet.Answers), ("attention", pet.Attention) })
+        {
+            using var file = File.OpenRead(Path.Combine(folder, name + ".png"));
             var original = BitmapFrame.Create(file, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            Check(Matches(file.Name) && pet.Still.IsFrozen && pet.Still.PixelWidth == original.PixelWidth && pet.Still.PixelHeight == original.PixelHeight
-                && Pixels(pet.Still).SequenceEqual(Pixels(original)), $"{pet.Name} keeps all original PNG pixels");
-            var gif = pet.Animation(true);
-            Check((gif != null) == (pet.Id == "daoli") && pet.Animation(false) == null
-                && (pet.Clock() != null) == (pet.Id == "daoli" && SystemParameters.ClientAreaAnimation),
-                $"{pet.Name} respects the bundled media and Windows motion preference");
-            if (pet.Id != "daoli" || gif == null) continue;
-            using var source = File.OpenRead(Path.Combine(folder, "idle.gif"));
+            Check(still.IsFrozen && still.PixelWidth == original.PixelWidth && still.PixelHeight == original.PixelHeight
+                && Pixels(still).SequenceEqual(Pixels(original)), $"OTTO {name} preserves the original PNG pixels");
+        }
+        var sound = Path.Combine(folder, "suona.wav");
+        using (var file = new BinaryReader(File.OpenRead(sound)))
+            Check(pet.AnswerSound == sound && new string(file.ReadChars(4)) == "RIFF" && file.ReadUInt32() + 8 == file.BaseStream.Length
+                && new string(file.ReadChars(4)) == "WAVE", "OTTO refers to the complete local WAV");
+        StatusCases(pet);
+        var states = new[] { TaskIcon.Answers, TaskIcon.Attention, TaskIcon.Quiet };
+        Check(states.All(state => pet.Animation(state, false) == null) && pet.Animation(TaskIcon.Attention, true) == null
+            && pet.Animation(TaskIcon.Answers, true) == null, "only OTTO idle can animate and it respects reduced motion");
+        if (pet.Animation(TaskIcon.Quiet, true) is { } gif)
+        {
+            using var source = File.OpenRead(Path.Combine(folder, "quiet.gif"));
             var decoder = new GifBitmapDecoder(source, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
             var keys = gif.KeyFrames.Cast<ObjectKeyFrame>().ToArray();
             var duration = TimeSpan.Zero;
@@ -169,13 +191,25 @@ static class Tests
                 var data = (BitmapMetadata)decoder.Frames[i].Metadata;
                 duration += TimeSpan.FromMilliseconds(10 * Convert.ToInt32(data.GetQuery("/grctlext/Delay")));
             }
-            Check(Matches(source.Name) && timing && gif.Duration == duration && gif.IsFrozen && gif.RepeatBehavior == RepeatBehavior.Forever,
-                "the bundled daoli GIF matches the recorded source and keeps each frame delay");
+            Check(timing && gif.Duration == duration && gif.IsFrozen && gif.RepeatBehavior == RepeatBehavior.Forever,
+                "the OTTO idle loop keeps every original frame delay");
             var first = Pixels((BitmapSource)keys[0].Value);
-            Check(keys.Skip(1).Any(key => !Pixels((BitmapSource)key.Value).SequenceEqual(first)), "daoli decodes into distinct frames");
-            var missing = new MediaPet(pet.Still, Storage.PathOf("missing.gif"));
-            Check(missing.Animation(true) == null && missing.Still == pet.Still, "an unavailable loop keeps the original still");
+            Check(keys.Skip(1).Any(key => !Pixels((BitmapSource)key.Value).SequenceEqual(first)), "the OTTO loop has distinct frames");
         }
+        else Check(false, "the OTTO idle GIF decodes");
+        var missing = new StatusPet(pet.Quiet, pet.Answers, pet.Quiet, attentionStill: pet.Attention, quietGif: Storage.PathOf("missing.gif"));
+        Check(missing.Animation(TaskIcon.Quiet, true) == null && missing.Select(1, 0, false) == pet.Quiet,
+            "an unavailable loop keeps the original still");
+
+        var saved = Storage.PathOf("look.json");
+        try
+        {
+            File.WriteAllText(saved, """{"theme":"otto","pets":{"otto":"daoli"}}""");
+            var look = new Look();
+            Check(look.Theme.Id == "otto" && look.Pet is StatusPet { IsOtto: true, Id: "family" },
+                "an earlier OTTO selection reopens the unified status pet");
+        }
+        finally { File.Delete(saved); }
 
         static byte[] Pixels(BitmapSource image)
         {
@@ -234,6 +268,29 @@ static class Tests
         Check(!reaction.Active && !See(Answer("g", null, "2026-12-24T12:09:00Z")) && See(Answer("a", "3")), "ending it early leaves the next answer its three seconds");
     }
 
+    static void StatusCases(StatusPet pet)
+    {
+        // The same 54 situations as on the Mac.
+        var nowhere = Storage.PathOf("missing.json");
+        var wrong = new List<string>();
+        foreach (var running in new[] { 0, 1, 4 })
+            foreach (var answers in new[] { 0, 1, 18 })
+                foreach (var attention in new[] { 0, 1, 2 })
+                    foreach (var reacting in new[] { false, true })
+                    {
+                        var tasks = new[] { (Lane: Lane.Running, Count: running), (Lane: Lane.Answers, Count: answers), (Lane: Lane.Attention, Count: attention) }
+                            .SelectMany(part => Enumerable.Range(0, part.Count).Select(number =>
+                                new AgentTask { Id = $"{part.Lane} {number}", Source = "Codex", Lane = Lanes.Key(part.Lane) })).ToList();
+                        var expected = reacting && answers > 0 ? TaskIcon.Answers : attention > 0 ? TaskIcon.Attention
+                            : running > 0 && !pet.IsOtto ? TaskIcon.Active : TaskIcon.Quiet;
+                        var overview = new Overview(tasks, new Handled(nowhere), new ReadAnswers(nowhere));
+                        if (pet.State(overview, reacting) != expected || pet.Select(overview, reacting) != pet.Still(expected))
+                            wrong.Add($"{running} running, {answers} unread, {attention} waiting, new: {reacting}");
+                    }
+        Check(wrong.Count == 0, $"{pet.Name} follows its task priority in all 54 combinations, ignoring older unread answers"
+            + string.Concat(wrong.Select(one => "\n     " + one)));
+    }
+
     static void StatusIcons(List<Theme> all)
     {
         var nai = all.SingleOrDefault(theme => theme.Id == "nai");
@@ -256,23 +313,7 @@ static class Tests
             Check(File.Exists(path) && sources.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant()),
                 $"{name} ships with the app and matches its recorded source");
         }
-        // The same 54 situations as on the Mac.
-        var nowhere = Storage.PathOf("missing.json");
-        var wrong = new List<string>();
-        foreach (var running in new[] { 0, 1, 4 })
-            foreach (var answers in new[] { 0, 1, 18 })
-                foreach (var attention in new[] { 0, 1, 2 })
-                    foreach (var reacting in new[] { false, true })
-                    {
-                        var tasks = new[] { (Lane: Lane.Running, Count: running), (Lane: Lane.Answers, Count: answers), (Lane: Lane.Attention, Count: attention) }
-                            .SelectMany(part => Enumerable.Range(0, part.Count).Select(number =>
-                                new AgentTask { Id = $"{part.Lane} {number}", Source = "Codex", Lane = Lanes.Key(part.Lane) })).ToList();
-                        var expected = reacting && answers > 0 ? pet.Answers : attention > 0 ? pet.Attention : running > 0 ? pet.Active : pet.Quiet;
-                        if (pet.Select(new Overview(tasks, new Handled(nowhere), new ReadAnswers(nowhere)), reacting) != expected)
-                            wrong.Add($"{running} running, {answers} unread, {attention} waiting, new: {reacting}");
-                    }
-        Check(wrong.Count == 0, "a fresh answer wins over attention, then running, then quiet, regardless of older unread answers"
-            + string.Concat(wrong.Select(one => "\n     " + one)));
+        StatusCases(pet);
         LoopPlayback(pet, TaskIcon.Active, 25);
         LoopPlayback(pet, TaskIcon.Attention, 27);
         AnswerPlayback(pet);
@@ -375,7 +416,6 @@ static class Tests
         store.Look.Changed += dashboard.Dress;
         var picker = new LookPicker(store.Look);
         foreach (var theme in store.Look.Themes) Render(theme, theme.Id);
-        OttoChoices(store, dashboard, picker, folder);
 
         // Below the tabs, only the four pictures are visible.
         var tasks = store.Look.Themes.Single(theme => theme.Id == "nai");
@@ -444,6 +484,7 @@ static class Tests
         // Only after the screenshots, exercise the remaining transitions with the private demo tasks.
         store.Look.Choose(store.Look.Themes.Single(theme => theme.Id == "nai"));
         StatusWindows(store, (StatusPet)store.Look.Pet, milliseconds => clock = TimeSpan.FromMilliseconds(milliseconds));
+        OttoWindows(folder);
 
         void Render(Theme theme, string key)
         {
@@ -465,6 +506,9 @@ static class Tests
                 Save(new PetView(store), scale, folder, $"{key}-pet@{scale * 100}");
                 var panel = store.Look.PanelTheme;
                 Check(IsTidy(dashboard, panel) && IsTidy(picker, panel), $"{theme.Name} at {scale:0%}: nothing covers a title and nothing is cut off");
+                if (store.Look.Pet is StatusPet { IsOtto: true } otto)
+                    Check(OttoGallery(picker, otto, store.Look.Themes.Count),
+                        $"OTTO at {scale:0%}: three full previews in one row with no captions or separate choices");
                 var tabs = Parts(picker).OfType<PressButton>().Where(button => button.IsOpenTab != null).ToArray();
                 var bounds = tabs.Select(tab => tab.TransformToAncestor(picker).TransformBounds(new Rect(tab.RenderSize))).ToArray();
                 Check(tabs.Select(tab => AutomationProperties.GetName(tab)).SequenceEqual(store.Look.Themes.Select(item => item.Name))
@@ -478,89 +522,141 @@ static class Tests
         }
     }
 
-    static void OttoChoices(Store store, Dashboard panel, LookPicker picker, string folder)
+    static bool OttoGallery(LookPicker picker, StatusPet icons, int tabs)
     {
-        var look = store.Look;
-        var theme = look.Themes.Single(item => item.Id == "otto");
-        look.Choose(theme);
-        var original = look.Pet;
-        PressButton[] Choices() => Parts(picker).OfType<PressButton>().Where(item => item.IsChosenPet != null).ToArray();
-        bool OneRow(MediaPet selected)
-        {
-            var choices = Choices();
-            var bounds = choices.Select(item => item.TransformToAncestor(picker).TransformBounds(new Rect(item.RenderSize))).ToArray();
-            return choices.Length == 4 && picker.ActualHeight is > 250 and < 270
-                && Parts(picker).OfType<Label>().Count() == look.Themes.Count + 1
-                && choices.Select((button, i) => theme.Pets[i] is MediaPet pet
-                    && button.IsChosenPet == (pet == selected) && AutomationProperties.GetName(button) == pet.Name
-                    && button.ToolTip == null && button.IsEnabled && button.Visibility == Visibility.Visible
-                    && button.Content is MediaImage image && image.Stretch == Stretch.Uniform && image.ActualHeight > 0
-                    && image.GetAnimationBaseValue(Image.SourceProperty) == pet.Still
-                    && new Rect(picker.RenderSize).Contains(bounds[i]) && Math.Abs(bounds[i].Top - bounds[0].Top) < 1
-                    && (i == 0 || bounds[i - 1].Right <= bounds[i].Left)).All(valid => valid);
-        }
-        Layout(picker, 1);
-        foreach (var pet in theme.Pets.Cast<MediaPet>())
-        {
-            var button = Choices().Single(item => AutomationProperties.GetName(item) == pet.Name);
-            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            foreach (var scale in new[] { 1, 1.25, 1.5, 2 })
-            {
-                Layout(picker, scale);
-                Layout(panel, scale);
-                var style = look.PanelTheme;
-                Check(look.Pet == pet && style.Frame == pet.Frame && OneRow(pet)
-                    && HasDesk(panel, style.Colors.Desk) && HasDesk(picker, style.Colors.Desk)
-                    && IsTidy(panel, style) && IsTidy(picker, style),
-                    $"OTTO {pet.Id} at {scale:0%} selects one of four visible pictures and updates both frames");
-            }
-            Save(picker, 1, folder, $"otto-{pet.Id}-picker");
-            Save(panel, 1, folder, $"otto-{pet.Id}-panel");
-            Save(new PetView(store), 1, folder, $"otto-{pet.Id}-pet");
-        }
-        var saved = new Look();
-        Check(saved.Theme.Id == "otto" && saved.Pet.Id == look.Pet.Id, "the selected OTTO pet survives a restart");
-        OttoPlayback(store, theme);
-        look.Choose(original);
+        var images = Parts(picker).OfType<StatusImage>().ToArray();
+        var bounds = images.Select(item => item.TransformToAncestor(picker).TransformBounds(new Rect(item.RenderSize))).ToArray();
+        return images.Length == 3 && picker.ActualHeight is > 250 and < 270
+            && Parts(picker).OfType<Label>().Count() == tabs + 1
+            && !Parts(picker).OfType<PressButton>().Any(button => button.IsChosenPet != null)
+            && images.Select(image => AutomationProperties.GetName(image)).SequenceEqual(new[] { "说的道理", "吹唢呐", "滚木" })
+            && images.Select(image => image.GetAnimationBaseValue(Image.SourceProperty))
+                .SequenceEqual(new object[] { icons.Quiet, icons.Answers, icons.Attention })
+            && images[0].Clip == null && images[1].Clip == null && images[2].Clip is EllipseGeometry circle
+            && circle.RadiusX == circle.RadiusY && circle.RadiusX > 0
+            && images.Select((image, i) => image.ToolTip == null && image.Visibility == Visibility.Visible
+                && image.Stretch == Stretch.Uniform && image.ActualHeight > 0 && new Rect(picker.RenderSize).Contains(bounds[i])
+                && Math.Abs(bounds[i].Top - bounds[0].Top) < 1 && (i == 0 || bounds[i - 1].Right <= bounds[i].Left)).All(valid => valid);
     }
 
-    static void OttoPlayback(Store store, Theme theme)
+    /// <summary>Run last in the disposable demo home. Subscribe to the actual cue events without playing any sound.</summary>
+    static void OttoWindows(string folder)
     {
-        var daoli = (MediaPet)theme.Pets.Single(pet => pet.Id == "daoli");
-        store.Look.Choose(daoli);
-        var picker = new LookPicker(store.Look);
+        var launched = DateTimeOffset.Parse("2026-12-24T12:00:00Z");
+        var now = 0;
+        var store = new Store(() => TimeSpan.FromMilliseconds(now));
+        var sounds = new List<string>();
+        var stops = 0;
+        store.PlayAnswer += sounds.Add;
+        store.StopAnswer += () => stops++;
+        var look = store.Look;
+        void Choose(string id) => look.Choose(look.Themes.Single(theme => theme.Id == id));
+        Choose("otto");
+        var icons = (StatusPet)look.Pet;
+        AgentTask Task(string id, string lane) => new()
+        {
+            Id = "codex:otto-" + id, Source = "Codex", UpdatedAt = "2026-12-24T12:01:00Z", Lane = lane, AnswerRevision = "1"
+        };
+        var snapshot = new TaskSnapshot
+        {
+            GeneratedAt = "2026-12-24T12:01:00Z",
+            Tasks = [Task("a", "answers"), Task("b", "answers"), Task("c", "running"), Task("d", "attention")]
+        };
+        Storage.Write(Storage.PathOf("tasks.json"), snapshot);
+        store.Tasks.Reload();
+        var tasks = store.Tasks.Tasks;
+        var picker = new LookPicker(look);
         var desktop = new PetView(store);
-        var placeholder = new MediaImage(daoli, 66, play: false);
+        var placeholder = new StatusImage(icons, TaskIcon.Quiet, 66, isPlaceholder: true);
         var host = new Window
         {
             ShowActivated = false, ShowInTaskbar = false, Opacity = 0, WindowStyle = WindowStyle.None,
             Content = new System.Windows.Controls.StackPanel { Children = { picker, desktop, placeholder } }
         };
-        void SetVisible(bool visible)
+        void Show(bool visible)
         {
             if (visible) host.Show(); else host.Hide();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+        void Poll(bool ready = true)
+        {
+            store.ObserveAnswers(tasks, launched, ready);
+            store.UpdateReaction();
+            desktop.Refresh();
             host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         }
         var animated = SystemParameters.ClientAreaAnimation;
         bool Preview(bool playing)
         {
-            var images = Parts(picker).OfType<MediaImage>().ToList();
-            return images.Count == 4 && images.All(image =>
-                image.HasAnimatedProperties == (playing && image.GetAnimationBaseValue(Image.SourceProperty) == daoli.Still));
+            var row = Parts(picker).OfType<StatusImage>().ToArray();
+            return row.Length == 3 && row.Select((image, index) => image.HasAnimatedProperties == (playing && index == 0)
+                && !image.RenderTransform.HasAnimatedProperties).All(valid => valid);
         }
+        bool Shows(TaskIcon state) => icons.State(store.Overview, store.Reaction.Active) == state
+            && desktop.HasAnimatedProperties == (animated && state == TaskIcon.Quiet);
         try
         {
-            SetVisible(true);
-            Check(desktop.HasAnimatedProperties == animated && Preview(animated) && !placeholder.HasAnimatedProperties,
-                "daoli respects Windows effects on the desktop and in the picker, leaving the empty list still");
-            SetVisible(false);
-            Check(!desktop.HasAnimatedProperties && Preview(false), "hidden OTTO views release their clocks");
-            SetVisible(true);
-            Check(desktop.HasAnimatedProperties == animated && Preview(animated), "reopening restores OTTO playback when enabled");
-            store.Look.Choose(theme.Pets.First(pet => pet.Id != "daoli"));
-            desktop.Refresh();
-            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-            Check(!desktop.HasAnimatedProperties && Preview(animated), "switching to a still leaves only the independent picker loop");
+            Poll(false);
+            Show(true);
+            Poll();
+            Check(Preview(animated) && !placeholder.HasAnimatedProperties && Shows(TaskIcon.Attention)
+                && !store.Reaction.Active && sounds.Count == 0, "OTTO opens silently on attention with old answers and a separate preview loop");
+            tasks[0].AnswerRevision = tasks[1].AnswerRevision = "2";
+            Poll();
+            Check(Shows(TaskIcon.Answers) && Preview(animated) && sounds.Count == 1 && sounds[0] == icons.AnswerSound,
+                "two answers arriving together trigger just one local three-note cue and replace attention");
+            Save(new PetView(store), 1, folder, "otto-answers-pet");
+            now = 2000;
+            Show(false);
+            Check(!desktop.HasAnimatedProperties && Preview(false), "hidden OTTO previews release their clocks");
+            Show(true);
+            look.Refresh();
+            now = 2999;
+            Poll();
+            Check(Shows(TaskIcon.Answers) && Preview(animated) && sounds.Count == 1 && stops == 0,
+                "polling, refreshing the picker and reopening do not change or replay the active cue");
+            now = 3000;
+            Poll();
+            Check(Shows(TaskIcon.Attention) && store.Overview.Count(Lane.Answers) == 2 && sounds.Count == 1,
+                "at 3 s attention returns and old unread answers remain counted");
+
+            tasks[0].AnswerRevision = "3";
+            Poll();
+            Check(Shows(TaskIcon.Answers) && sounds.Count == 2, "another revision in the same conversation starts its own cue");
+            store.Finish([tasks[0], tasks[1]]);
+            Poll();
+            Check(!store.Reaction.Active && Shows(TaskIcon.Attention) && sounds.Count == 2,
+                "reading the last answer restores attention immediately");
+            store.Finish([tasks[3]]);
+            Poll();
+            Check(store.Overview.Count(Lane.Running) == 1 && Shows(TaskIcon.Quiet) && !icons.ShowIdleHint(TaskIcon.Quiet),
+                "running alone uses the normal OTTO loop without the 奶蛋 hint");
+            Save(new PetView(store), 1, folder, "otto-quiet-pet");
+            Show(false);
+            Check(!desktop.HasAnimatedProperties && Preview(false), "hidden OTTO desktop and picker release both loops");
+            Show(true);
+            Check(Shows(TaskIcon.Quiet) && Preview(animated) && sounds.Count == 2, "OTTO loops resume silently when allowed");
+            tasks[0].AnswerRevision = "4";
+            Poll();
+            Check(Shows(TaskIcon.Answers) && sounds.Count == 3, "another answer temporarily replaces the idle loop");
+            now += 3000;
+            store.Finish([tasks[2]]);
+            Poll();
+            Check(Shows(TaskIcon.Quiet) && store.Overview.Count(Lane.Answers) == 1 && sounds.Count == 3,
+                "older unread answers alone return to the idle loop after 3 s");
+
+            tasks[0].AnswerRevision = "5";
+            Poll();
+            Choose("nai");
+            Poll();
+            Check(!store.Reaction.Active && sounds.Count == 4 && stops == 1, "leaving OTTO stops the sound and does not start a laugh");
+            tasks[0].AnswerRevision = "6";
+            Poll();
+            Check(store.Reaction.Active && sounds.Count == 4, "the 奶龙 reaction stays silent");
+            Choose("otto");
+            Poll();
+            Check(!store.Reaction.Active && Shows(TaskIcon.Quiet) && sounds.Count == 4,
+                "returning to OTTO neither inherits nor replays the other pet's reaction");
         }
         finally { host.Close(); }
     }

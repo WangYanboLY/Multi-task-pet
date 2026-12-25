@@ -21,10 +21,33 @@ extension Overview {
 }
 
 struct TaskIcons {
+    let isOtto: Bool
     private let active, attention, answers, quiet: NSImage
-    private let animations: [TaskIcon: NSImage]
+    private let animations: [TaskIcon: Clip]
 
-    init?(folder: URL, bounds: [String: [Int]]?) {
+    /// Keep the longer idle GIF unopened until a visible view requests playback.
+    private final class Clip {
+        let url: URL
+        init(_ folder: URL, _ icon: TaskIcon) {
+            url = folder.appendingPathComponent(icon.rawValue + ".gif")
+        }
+
+        lazy var image: NSImage? = {
+            guard let image = NSImage(contentsOf: url),
+                  let bitmap = image.representations.first as? NSBitmapImageRep,
+                  let count = bitmap.value(forProperty: .frameCount) as? Int, count > 1,
+                  bitmap.cgImage != nil else { return nil }
+            return image
+        }()
+
+        var firstFrame: NSImage? {
+            guard let image, let bitmap = image.representations.first as? NSBitmapImageRep,
+                  let first = bitmap.cgImage else { return nil }
+            return NSImage(cgImage: first, size: image.size)
+        }
+    }
+
+    init?(folder: URL, bounds: [String: [Int]]?, isOtto: Bool = false) {
         func load(_ icon: TaskIcon) -> NSImage? {
             let url = folder.appendingPathComponent(icon.rawValue + ".png")
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -40,29 +63,29 @@ struct TaskIcons {
             }
             return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
         }
-        guard let fallback = load(.active), let answers = load(.answers), let quiet = load(.quiet) else { return nil }
+        guard let answers = load(.answers), let quiet = load(.quiet) else { return nil }
+        self.isOtto = isOtto
         self.answers = answers
         self.quiet = quiet
 
-        // A GIF owns its full canvas. Keep its first frame separate so Reduce Motion
-        // still distinguishes running from attention, even after a player has advanced.
-        var clips: [TaskIcon: NSImage] = [:]
-        func loadClip(_ icon: TaskIcon) -> NSImage? {
-            let url = folder.appendingPathComponent(icon.rawValue + ".gif")
-            guard let image = NSImage(contentsOf: url),
-                  let bitmap = image.representations.first as? NSBitmapImageRep,
-                  let count = bitmap.value(forProperty: .frameCount) as? Int, count > 1,
-                  let first = bitmap.cgImage else { return nil }
-            clips[icon] = image
-            return NSImage(cgImage: first, size: image.size)
+        if isOtto {
+            // Working and waiting share one image, so the GIF keeps its frame cursor.
+            guard let attention = load(.attention) else { return nil }
+            self.attention = attention
+            active = quiet
+            let idle = Clip(folder, .quiet)
+            animations = [.active: idle, .quiet: idle]
+        } else {
+            // Keep a separate still for each GIF, even after playback has advanced.
+            guard let fallback = load(.active) else { return nil }
+            let working = Clip(folder, .active), waiting = Clip(folder, .attention)
+            active = working.firstFrame ?? fallback
+            attention = waiting.firstFrame ?? fallback
+            animations = [.active: working, .attention: waiting, .answers: Clip(folder, .answers)]
         }
-        active = loadClip(.active) ?? fallback
-        attention = loadClip(.attention) ?? fallback
-        _ = loadClip(.answers)
-        animations = clips
     }
 
-    func animation(for icon: TaskIcon) -> NSImage? { animations[icon] }
+    func animation(for icon: TaskIcon) -> NSImage? { animations[icon]?.image }
 
     subscript(icon: TaskIcon) -> NSImage {
         switch icon {
@@ -79,31 +102,12 @@ struct PetPictures {
     private let files: [String: URL]
     private static let loaded = NSCache<NSURL, NSImage>()
 
-    let isSticker: Bool
-    let circular: Bool
-    private let clipURL: URL?
-
-    init?(folder: URL, isSticker: Bool = false, circular: Bool = false) {
-        self.isSticker = isSticker
-        self.circular = circular
-        let gif = folder.appendingPathComponent("idle.gif")
-        clipURL = isSticker && FileManager.default.fileExists(atPath: gif.path) ? gif : nil
+    init?(folder: URL) {
         files = Dictionary(uniqueKeysWithValues: ["idle", "blink", "sleep", "hop"].compactMap { name in
             let file = folder.appendingPathComponent(name + ".png")
             return FileManager.default.fileExists(atPath: file.path) ? (name, file) : nil
         })
         if files["idle"] == nil { return nil }
-    }
-
-    // Only decode the bundled sticker when visible and motion is enabled.
-    var clip: NSImage? {
-        guard let url = clipURL else { return nil }
-        if let image = Self.loaded.object(forKey: url as NSURL) { return image }
-        guard let image = NSImage(contentsOf: url),
-              let rep = image.representations.first as? NSBitmapImageRep,
-              let frames = rep.value(forProperty: .frameCount) as? Int, frames > 1 else { return nil }
-        Self.loaded.setObject(image, forKey: url as NSURL, cost: Int(image.size.width * image.size.height) * 4 * frames)
-        return image
     }
 
     func image(for pose: PetPose) -> NSImage {
@@ -151,11 +155,10 @@ enum SkinLibrary {
             let pets = theme.pets.compactMap { pet -> Pet? in
                 let path = folder.appendingPathComponent(theme.id).appendingPathComponent(pet.id)
                 if pet.statusIcons == true {
-                    return TaskIcons(folder: path, bounds: pet.iconBounds)
+                    return TaskIcons(folder: path, bounds: pet.iconBounds, isOtto: theme.id == "otto")
                         .map { Pet(id: pet.id, name: pet.name, art: .status($0)) }
                 }
-                return PetPictures(folder: path, isSticker: theme.id == "otto",
-                                   circular: theme.id == "otto" && pet.id == "log")
+                return PetPictures(folder: path)
                     .map { Pet(id: pet.id, name: pet.name, art: .pictures($0)) }
             }
             return pets.isEmpty ? nil : PanelTheme(id: theme.id, name: theme.name, style: theme.shape, colors: theme.colors, pets: pets)

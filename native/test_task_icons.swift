@@ -26,6 +26,16 @@ struct TaskIconTests {
         }
         precondition(icons.animation(for: .quiet) == nil)
         precondition(icons[.active].tiffRepresentation != icons[.attention].tiffRepresentation)
+
+        let ottoFolder = URL(fileURLWithPath: "skins/otto/family", isDirectory: true)
+        guard let otto = TaskIcons(folder: ottoFolder, bounds: nil, isOtto: true),
+              let idle = otto.animation(for: .quiet),
+              let sound = NSSound(contentsOf: ottoFolder.appendingPathComponent("suona.wav"), byReference: false)
+        else { fatalError("Missing OTTO pictures or cue") }
+        precondition(otto[.active] === otto[.quiet] && idle === otto.animation(for: .active))
+        precondition(otto.animation(for: .answers) == nil && otto.animation(for: .attention) == nil)
+        precondition(otto[.answers] !== otto[.attention] && otto[.attention] !== otto[.quiet])
+        precondition(sound.duration > 0 && sound.duration < 3 && !sound.loops)
         print("Task icon tests passed")
     }
 }

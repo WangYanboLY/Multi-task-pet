@@ -24,6 +24,7 @@ sealed class StatusImage : Image
         Width = Height = size;
         HorizontalAlignment = HorizontalAlignment.Center;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
+        if (icons.Round(state)) Clip = new EllipseGeometry(new Rect(0, 0, size, size));
         if (isPlaceholder) return;
         Loaded += (_, _) =>
         {
@@ -47,7 +48,7 @@ sealed class StatusImage : Image
     void UpdatePlayback()
     {
         var enabled = IsLoaded && IsVisible && SystemParameters.ClientAreaAnimation;
-        RenderTransform = idle.Show(enabled && state == TaskIcon.Quiet);
+        RenderTransform = idle.Show(enabled && icons.ShowIdleHint(state));
         if (!enabled)
         {
             Play(null);

@@ -6,9 +6,9 @@ import SwiftUI
 struct LookPicker: View {
     static let size = NSSize(width: 536, height: 432)
 
-    /// The two four-picture collections stand in a single row.
+    /// A single pet's status pictures stand in one row.
     static func size(for theme: PanelTheme) -> NSSize {
-        NSSize(width: size.width, height: theme.taskIcons != nil || theme.id == "otto" ? 260 : size.height)
+        NSSize(width: size.width, height: theme.taskIcons == nil ? size.height : 260)
     }
 
     @ObservedObject var look: PetLook
@@ -82,24 +82,20 @@ struct LookPicker: View {
     }
 
     private var pets: some View {
-        let handheld = theme.id == "otto"
-        let layout: (columns: Int, scale: CGFloat, height: CGFloat)
-        if handheld { layout = (4, 0.85, 102) }
-        else if theme.pets.count > 9 { layout = (6, 0.5714, 66) }
-        else { layout = (3, 0.96, 94) }
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: layout.columns)
+        let isCrowd = theme.pets.count > 9
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: isCrowd ? 6 : 3)
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(theme.pets) { pet in
                 let selected = pet.id == look.pet.id
-                let button = Button { look.choose(pet) } label: {
-                    PetFigure(pet: pet, scale: layout.scale, animate: handheld)
+                Button { look.choose(pet) } label: {
+                    PetFigure(pet: pet, scale: isCrowd ? 0.5714 : 0.96)
                         .frame(maxWidth: .infinity)
-                        .frame(height: layout.height)
+                        .frame(height: isCrowd ? 66 : 94)
                 }
                 .buttonStyle(PetSpot(selected: selected))
+                .help(pet.name)
                 .accessibilityLabel(pet.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                if handheld { button } else { button.help(pet.name) }
             }
         }
     }
@@ -107,10 +103,16 @@ struct LookPicker: View {
     /// The pictures alone. Their names are only read aloud.
     private func statusGallery(_ icons: TaskIcons) -> some View {
         HStack(spacing: 8) {
-            picture(icons, .active, "奶龙敲键盘")
-            picture(icons, .attention, "奶龙举双爪")
-            picture(icons, .answers, "捧腹奶蛙")
-            picture(icons, .quiet, "绿眼奶蛋")
+            if icons.isOtto {
+                picture(icons, .quiet, "说的道理")
+                picture(icons, .answers, "吹唢呐")
+                picture(icons, .attention, "滚木")
+            } else {
+                picture(icons, .active, "奶龙敲键盘")
+                picture(icons, .attention, "奶龙举双爪")
+                picture(icons, .answers, "捧腹奶蛙")
+                picture(icons, .quiet, "绿眼奶蛋")
+            }
         }
         .frame(height: 126)
     }
@@ -162,13 +164,7 @@ private struct SpotShape: View {
     var body: some View {
         switch theme.style {
         case .pixel:
-            ZStack {
-                if !isHint {
-                    PixelBox(steps: 3).tinted(theme.colors.desk, with: theme.colors.ink, opacity: 0.57)
-                    PixelBox(steps: 2).tinted(theme.colors.desk, with: .white, opacity: 0.76).padding(2)
-                }
-                PixelBox().fill(theme.colors.desk.opacity(isHint ? 0.5 : 1)).padding(4)
-            }
+            Color.clear.panelFrame(isHint ? color : theme.colors.desk)
         case .ink:
             let blob = PanelBox(.ink, .blob)
             blob.fill(theme.colors.desk.opacity(isHint ? 0.52 : 1))
@@ -188,15 +184,6 @@ private struct SpotShape: View {
                         .stroke(pigment.opacity(isHint ? 0.12 : 0.33),
                                 style: StrokeStyle(lineWidth: 3.3, lineCap: .round))
                         .frame(width: 112, height: 66)
-                }
-        case .honey where theme.id == "otto":
-            let slot = RoundedRectangle(cornerRadius: 14)
-            slot.fill(theme.colors.desk.opacity(isHint ? 0.45 : 1))
-                .overlay {
-                    if !isHint {
-                        slot.strokeBorder(Color(hex: 0x749ABA), lineWidth: 1.6)
-                        slot.inset(by: 3.5).stroke(.white.opacity(0.85), lineWidth: 1.4)
-                    }
                 }
         case .honey:
             let caramel = Color(hex: 0xCB914D)

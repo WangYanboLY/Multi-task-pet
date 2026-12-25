@@ -52,8 +52,7 @@
         "running": "#AEDECE", "answers": "#FFDA82", "attention": "#FFAB9B", "laneInk": "#2C4056"
       },
       "pets": [
-        {"id": "otto", "name": "电棍"}, {"id": "log", "name": "滚木"},
-        {"id": "daoli", "name": "说的道理"}, {"id": "chestnut", "name": "栗子头"}
+        {"id": "family", "name": "OTTO", "statusIcons": true}
       ]
     },
     {

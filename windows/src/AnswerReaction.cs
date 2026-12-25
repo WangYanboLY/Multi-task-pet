@@ -25,17 +25,20 @@ sealed class AnswerReaction
     // Remember startup answers, answered conversations on other themes and read items too.
     // A changed reason may warrant a tray notification but is still the same answer.
     // Browser tabs only report some seconds after a launch, so an answer from before it is never new.
-    public void Observe(IEnumerable<AgentTask> waiting, DateTimeOffset launched, bool ready, bool selected, Func<AgentTask, bool> unread)
+    public bool Observe(IEnumerable<AgentTask> waiting, DateTimeOffset launched, bool ready, bool selected, Func<AgentTask, bool> unread)
     {
+        bool arrived = false;
         foreach (var task in waiting)
             if (task.Lane == "answers" && seen.Add((task.Id, task.Revision)) && ready && selected && unread(task)
                 && !(Times.Parse(task.UpdatedAt) < launched))
             {
+                arrived = true;
                 var arrival = now();
                 // Another answer extends the deadline without resetting playback.
                 if (arrival >= until) StartedAt = arrival;
                 until = arrival + TimeSpan.FromSeconds(3);
             }
+        return arrived;
     }
 
     public void Cancel() => until = TimeSpan.Zero;

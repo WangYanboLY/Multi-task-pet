@@ -11,7 +11,7 @@ using System.Windows.Media;
 namespace AgentPet;
 
 /// <summary>Everything the pet and its windows show.</summary>
-sealed class Store(Func<TimeSpan>? clock = null)
+sealed class Store
 {
     public readonly TaskStore Tasks = new();
     public readonly Handled Handled = new();
@@ -19,7 +19,36 @@ sealed class Store(Func<TimeSpan>? clock = null)
     public readonly Thoughts Thoughts = new();
     public readonly Library Library = new();
     public readonly Look Look = new();
-    public readonly AnswerReaction Reaction = new(clock);
+    public readonly AnswerReaction Reaction;
+    public event Action<string>? PlayAnswer;
+    public event Action? StopAnswer;
+
+    public Store(Func<TimeSpan>? clock = null)
+    {
+        Reaction = new AnswerReaction(clock);
+        var previous = Look.Theme.Id;
+        Look.Changed += () =>
+        {
+            if (previous == Look.Theme.Id) return;
+            Reaction.Cancel();
+            if (previous == "otto") StopAnswer?.Invoke();
+            previous = Look.Theme.Id;
+        };
+    }
+
+    public bool Unread(AgentTask task) => !Handled.Contains(task.Id) && !Read.Contains(task);
+
+    // One cue per incoming batch. Previewing a theme never enters this path.
+    public void ObserveAnswers(IEnumerable<AgentTask> waiting, DateTimeOffset launched, bool ready)
+    {
+        var arrived = Reaction.Observe(waiting, launched, ready, Look.Pet is StatusPet, Unread);
+        if (arrived && Look.Pet is StatusPet { IsOtto: true, AnswerSound: { } path }) PlayAnswer?.Invoke(path);
+    }
+
+    public void UpdateReaction()
+    {
+        if (Look.Pet is not StatusPet || Overview.Count(Lane.Answers) == 0) Reaction.Cancel();
+    }
 
     public Overview Overview => new(Tasks.Tasks, Handled, Read);
 
@@ -319,7 +348,6 @@ sealed class Dashboard : UserControl
         FrameworkElement pet = store.Look.Pet switch
         {
             StatusPet icons => new StatusImage(icons, TaskIcon.Quiet, 66, isPlaceholder: true),
-            MediaPet media => new MediaImage(media, 66, play: false),
             var other => new PetPortrait(other, 0.8, new Pose { Asleep = true }) { HorizontalAlignment = HorizontalAlignment.Center }
         };
         var words = kit.Text(text, Colors.Muted);

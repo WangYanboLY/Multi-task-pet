@@ -4,17 +4,11 @@ Agent Pet · OTTO 主题
 素材归原作者及各自权利人所有。本项目的 MIT 许可仅适用于本项目代码。
 本项目与相关人物、项目和平台无隶属、赞助或背书关系。
 
-电棍静图由 CandaceZcc 发布，适用 CC BY-NC-SA 4.0。见 Candace-LICENSE.txt。
+电棍吹唢呐静图由 CandaceZcc 发布，适用 CC BY-NC-SA 4.0。见 Candace-LICENSE.txt。
 https://creativecommons.org/licenses/by-nc-sa/4.0/
 Kisechan 项目许可见 Kisechan-LICENSE.txt。项目许可不保证包含第三方素材和肖像授权。
 Derpyu520 项目说明见 https://github.com/Derpyu520/ottopet/blob/c00306cc020e27dec1ee608696432d359ca74e91/THIRD_PARTY_NOTICES.md
 OTTO Wiki 文件列出上传者。网站文字许可不代表图片的单独授权。
-
-电棍 · CandaceZcc
-https://github.com/CandaceZcc/otto-pet/blob/89c4fdeccf3984c67766e882b1943945bc0a2270/pet-build/frames/idle/00.png
-
-滚木 · OTTO Wiki · 棍牧典
-https://wiki.ottohub.cn/index.php?title=File:%E6%A3%8D%E6%AF%8D.png
 
 说的道理 · Kisechan
 https://github.com/Kisechan/Shuodedaoli-Deskpet/blob/897a660289534916f1fe8b79f57f25502c883501/renderer/public/pets/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86.gif
@@ -22,5 +16,11 @@ https://github.com/Kisechan/Shuodedaoli-Deskpet/blob/897a660289534916f1fe8b79f57
 说的道理静图 · Derpyu520
 https://github.com/Derpyu520/ottopet/blob/c00306cc020e27dec1ee608696432d359ca74e91/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86%E9%9D%99%E6%80%81%E5%9B%BE%E7%89%87.png
 
-栗子头 · OTTO Wiki · 一华个
-https://wiki.ottohub.cn/index.php?title=File:%E6%A0%97%E5%AD%90%E5%A4%B4.png
+电棍吹唢呐 · CandaceZcc
+https://github.com/CandaceZcc/otto-pet/blob/89c4fdeccf3984c67766e882b1943945bc0a2270/pet-build/frames/idle/03.png
+
+滚木 · OTTO Wiki · 棍牧典
+https://wiki.ottohub.cn/index.php?title=File:%E6%A3%8D%E6%AF%8D.png
+
+唢呐三声 · Agent Pet
+Sound · 生成的独奏提示音，调整音量和停顿，单声道 PCM

@@ -46,7 +46,9 @@ final class AnswerInbox: ObservableObject {
     /// Record every snapshot, including startup and other themes, so restoring a
     /// conversation or switching pets cannot replay an old answer. Browser tabs only
     /// report some seconds after a launch, so an answer from before it is never new.
-    func observeAnswers(_ tasks: [AgentTask], resolutions: ManualResolutionStore, since launch: Date, allowReaction: Bool) {
+    /// Returns true once per batch that starts or renews the reaction.
+    @discardableResult
+    func observeAnswers(_ tasks: [AgentTask], resolutions: ManualResolutionStore, since launch: Date, allowReaction: Bool) -> Bool {
         var arrived = false
         unread.removeAll(keepingCapacity: true)
         for task in tasks where task.lane == .answers {
@@ -57,8 +59,8 @@ final class AnswerInbox: ObservableObject {
             // In this lane the collector dates a task by when its answer was finished.
             if fresh, TimeText.date(task.updatedAt).map({ $0 >= launch }) ?? true { arrived = true }
         }
-        guard allowReaction, !unread.isEmpty else { stopReaction(); return }
-        guard arrived else { return }
+        guard allowReaction, !unread.isEmpty else { stopReaction(); return false }
+        guard arrived else { return false }
 
         expiry?.cancel()
         showingNewAnswer = true
@@ -68,6 +70,7 @@ final class AnswerInbox: ObservableObject {
             guard !Task.isCancelled else { return }
             self?.stopReaction()
         }
+        return true
     }
 
     func stopReaction() {

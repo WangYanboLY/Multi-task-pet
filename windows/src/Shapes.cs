@@ -13,7 +13,7 @@ static class Paint
 
     public static Color Hex(int color) => Color.FromRgb((byte)(color >> 16), (byte)(color >> 8), (byte)color);
 
-    // Stair rectangles overlap, so blend the color before painting them.
+    // The arms of each star overlap, so mix the color once before painting.
     public static Color Mix(Color paper, Color pigment, double amount)
     {
         byte Channel(byte from, byte to) => (byte)Math.Round(from + (to - from) * amount);
@@ -72,9 +72,8 @@ static class Shapes
         if (theme.IsPixel)
         {
             double line = Paint.Snap(2, dpi), drop = Paint.Snap(depth, dpi);
-            if (depth > 0)
-                dc.DrawGeometry(Paint.Brush(theme.Colors.Ink, 0.28), null, StairsClip(Rect.Offset(rect, drop, drop), 1, line));
-            Stairs(dc, rect, 1, line, Paint.Mix(theme.Colors.Desk, theme.Colors.Ink, 0.67));
+            if (depth > 0) Stairs(dc, Rect.Offset(rect, drop, drop), 1, line, theme.Colors.Ink);
+            Stairs(dc, rect, 1, line, theme.Colors.Ink);
             Stairs(dc, Paint.Inset(rect, line), 1, line, fill);
             return;
         }
@@ -716,14 +715,7 @@ static class Shapes
         switch (theme.Shape)
         {
             case Shape.Pixel:
-                var step = Paint.Snap(2, dpi);
-                var desk = theme.Colors.Desk;
-                if (!isHint)
-                {
-                    Stairs(dc, cell, 3, step, Paint.Mix(desk, theme.Colors.Ink, 0.57));
-                    Stairs(dc, Paint.Inset(cell, step), 2, step, Paint.Mix(desk, Colors.White, 0.76));
-                }
-                Stairs(dc, Paint.Inset(cell, step * 2), 1, step, isHint ? Paint.Mix(theme.Colors.Paper, desk, 0.5) : desk);
+                Box(dc, theme, cell, color, 0, Role.Card, dpi);
                 break;
             case Shape.Ink:
                 var blob = Around(122, 88);

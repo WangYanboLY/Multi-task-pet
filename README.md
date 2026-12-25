@@ -38,7 +38,7 @@ open "$HOME/Applications/Agent Pet.app"
 
 鼠标移到哪个圆圈，面板就打开哪一栏；面板里 GPT 与 Claude 两栏的数字相加，等于圆圈上的数字。一条对话只会在一栏里，后两栏的每条都写明为什么要你看。
 
-右键点桌宠或点击任务面板顶端的装饰，可以切换主题和角色。五个内置主题共有 47 只桌宠，其中像素 24 只，线条和简笔彩铅各 9 只，奶龙 1 只，OTTO 4 只。每个主题都会记住上次选的角色。
+右键点桌宠或点击任务面板顶端的装饰，可以切换主题和角色。五个内置主题共有 44 只桌宠，其中像素 24 只，线条和简笔彩铅各 9 只，奶龙和 OTTO 各 1 只。每个主题都会记住上次选的角色。
 
 ### 奶龙任务图
 
@@ -59,11 +59,13 @@ open "$HOME/Applications/Agent Pet.app"
 
 ### OTTO
 
-电棍、滚木、说的道理和栗子头可以单独选择，共用浅蓝色掌机窗框。「说的道理」在桌面和选宠页播放原版无声 GIF，减少动态效果时显示静图。其余三张为静图。五个文件均已内置，来源和校验值见 `skins/otto/sources.json`。
+OTTO 平时播放「说的道理」。收到一批新回答，桌宠会切到电棍吹唢呐，响三声，画面保留 3 秒。之后若有任务需要处理，就显示滚木，否则回到「说的道理」。进行中的任务和旧未读不会打断日常动图。
+
+3 秒内又来新回答会重新计时，全部读完则提前结束画面提示。启动应用、切换主题和打开选宠页不会为旧回答补播。选宠页并排预览三个状态，不播放声音。减少动态效果时用静图代替 GIF。声音和图片随应用提供，来源和校验值见 `skins/otto/sources.json`。
 
 ### 其他图片主题
 
-换宠物时，选宠页和任务面板的窗框会一起换色。像素主题的 24 只宠物各有一枚小图章，橘猫配小鱼，黑猫配月牙。线条主题的框顶会露出兔耳、猫耳或水母的小触手。简笔彩铅保留波浪纸边和折角，铅笔会画出企鹅的雪花、水豚的橘子等小图案。
+换宠物时，选宠页和任务面板的窗框会一起换色。像素主题保留阶梯外框和向右下方偏移的实色投影。24 只宠物各有一枚小图章，橘猫配小鱼，黑猫配月牙。线条主题的框顶会露出兔耳、猫耳或水母的小触手。简笔彩铅保留波浪纸边和折角，铅笔会画出企鹅的雪花、水豚的橘子等小图案。
 
 奶龙保留奶黄色圆顶，自选图片保留小店窗框。三个任务圆圈仍用各主题原来的颜色。Mac 和 Windows 共用 `skins/frames.json` 里的窗框配色和像素图章。
 
@@ -152,13 +154,12 @@ Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变
 - [捧腹奶蛙静图 · Tomorins/nailong-codex-pet](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png)
 - [绿眼奶蛋 · PytaT5x/nailong_pictures](https://github.com/PytaT5x/nailong_pictures/blob/5d79f482e1f16ea039eed3604b86efeec43e9098/assets/%E5%A5%B6%E8%9B%8B/%E5%9B%BE%E7%89%87/%E6%8A%A0%E5%9B%BE%E7%89%88.png)
 
-感谢以下 OTTO 图片和动图的提供者。电棍静图采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。其余素材的来源说明见 `skins/otto/NOTICE.txt`。
+感谢以下 OTTO 图片和动图的提供者。电棍吹唢呐静图采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。其余素材的来源说明见 `skins/otto/NOTICE.txt`。
 
-- [电棍 · CandaceZcc](https://github.com/CandaceZcc/otto-pet/blob/89c4fdeccf3984c67766e882b1943945bc0a2270/pet-build/frames/idle/00.png)
+- [电棍吹唢呐 · CandaceZcc](https://github.com/CandaceZcc/otto-pet/blob/89c4fdeccf3984c67766e882b1943945bc0a2270/pet-build/frames/idle/03.png)
 - [滚木 · OTTO Wiki · 棍牧典](https://wiki.ottohub.cn/index.php?title=File:%E6%A3%8D%E6%AF%8D.png)
 - [说的道理 · Kisechan](https://github.com/Kisechan/Shuodedaoli-Deskpet/blob/897a660289534916f1fe8b79f57f25502c883501/renderer/public/pets/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86.gif)
 - [说的道理静图 · Derpyu520](https://github.com/Derpyu520/ottopet/blob/c00306cc020e27dec1ee608696432d359ca74e91/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86%E9%9D%99%E6%80%81%E5%9B%BE%E7%89%87.png)
-- [栗子头 · OTTO Wiki · 一华个](https://wiki.ottohub.cn/index.php?title=File:%E6%A0%97%E5%AD%90%E5%A4%B4.png)
 
 也感谢这些社区桌宠项目。
 

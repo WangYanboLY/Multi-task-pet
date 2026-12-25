@@ -58,12 +58,15 @@ abstract class Pet
 
 enum TaskIcon { Active, Attention, Answers, Quiet }
 
-/// <summary>Decode each bundled file once, on first use. The three windows reuse its frozen frames.</summary>
+/// <summary>The picker and desktop reuse each bundled file's frozen frames.</summary>
 sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource quiet, string? answerGif = null,
-    string? activeGif = null, string? attentionGif = null) : Pet
+    string? activeGif = null, string? attentionGif = null, BitmapSource? attentionStill = null,
+    string? quietGif = null, string? answerSound = null) : Pet
 {
-    static Lazy<ObjectAnimationUsingKeyFrames?> Gif(string? path) => new(() => path == null ? null : AnswerGif.Load(path));
-    readonly Lazy<ObjectAnimationUsingKeyFrames?> work = Gif(activeGif), request = Gif(attentionGif), reply = Gif(answerGif);
+    static Lazy<ObjectAnimationUsingKeyFrames?> Gif(string? path, bool indexed = false) =>
+        new(() => path == null ? null : AnswerGif.Load(path, indexed));
+    readonly Lazy<ObjectAnimationUsingKeyFrames?> work = Gif(activeGif), request = Gif(attentionGif), reply = Gif(answerGif),
+        normal = Gif(quietGif, indexed: true);
     WeakReference<AnimationClock>? playback;
     TaskIcon playing;
     TimeSpan startedAt;
@@ -71,7 +74,11 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
     public BitmapSource Active => work.Value?.KeyFrames[0].Value as BitmapSource ?? ActiveFallback;
     public BitmapSource Answers { get; } = answers;
     public BitmapSource Quiet { get; } = quiet;
-    public BitmapSource Attention => request.Value?.KeyFrames[0].Value as BitmapSource ?? ActiveFallback;
+    public BitmapSource Attention => attentionStill ?? request.Value?.KeyFrames[0].Value as BitmapSource ?? ActiveFallback;
+    public bool IsOtto => attentionStill != null;
+    public string? AnswerSound { get; } = answerSound;
+    public bool Round(TaskIcon state) => IsOtto && state == TaskIcon.Attention;
+    public bool ShowIdleHint(TaskIcon state) => !IsOtto && state == TaskIcon.Quiet;
 
     public BitmapSource Still(TaskIcon state) => state switch
     {
@@ -80,7 +87,7 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
 
     public ObjectAnimationUsingKeyFrames? Animation(TaskIcon state, bool allowMotion) => !allowMotion ? null : state switch
     {
-        TaskIcon.Answers => reply.Value, TaskIcon.Attention => request.Value, TaskIcon.Active => work.Value, _ => null
+        TaskIcon.Answers => reply.Value, TaskIcon.Attention => request.Value, TaskIcon.Active => work.Value, _ => normal.Value
     };
 
     public ObjectAnimationUsingKeyFrames? AnswerAnimation(bool reacting, bool allowMotion) =>
@@ -102,8 +109,8 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
         return clock;
     }
 
-    static TaskIcon State(int running, int attention, bool reacting) =>
-        reacting ? TaskIcon.Answers : attention > 0 ? TaskIcon.Attention : running > 0 ? TaskIcon.Active : TaskIcon.Quiet;
+    TaskIcon State(int running, int attention, bool reacting) =>
+        reacting ? TaskIcon.Answers : attention > 0 ? TaskIcon.Attention : running > 0 && !IsOtto ? TaskIcon.Active : TaskIcon.Quiet;
 
     public TaskIcon State(Overview overview, bool reacting) =>
         State(overview.Count(Lane.Running), overview.Count(Lane.Attention), reacting && overview.Count(Lane.Answers) > 0);
@@ -327,19 +334,18 @@ static class Themes
 
     static Pet? Load(string folder, PetEntry pet)
     {
-        if (Path.GetFileName(folder) == "otto")
-        {
-            var path = Path.Combine(folder, pet.Id);
-            if (Icon(path, pet, "idle") is not { } still) return null;
-            var gif = Path.Combine(path, "idle.gif");
-            return new MediaPet(still, pet.Id == "daoli" && System.IO.File.Exists(gif) ? gif : null)
-                { Id = pet.Id, Name = pet.Name };
-        }
         if (pet.StatusIcons)
         {
             var path = Path.Combine(folder, pet.Id);
-            if (Icon(path, pet, "active") is not { } active || Icon(path, pet, "answers") is not { } answers
-                || Icon(path, pet, "quiet") is not { } quiet) return null;
+            if (Icon(path, pet, "answers") is not { } answers || Icon(path, pet, "quiet") is not { } quiet) return null;
+            if (Path.GetFileName(folder) == "otto" && pet.Id == "family")
+            {
+                if (Icon(path, pet, "attention") is not { } attention) return null;
+                return new StatusPet(quiet, answers, quiet, attentionStill: attention,
+                    quietGif: Path.Combine(path, "quiet.gif"), answerSound: Path.Combine(path, "suona.wav"))
+                    { Id = pet.Id, Name = pet.Name };
+            }
+            if (Icon(path, pet, "active") is not { } active) return null;
             string? Gif(string state) => Path.GetFileName(folder) == "nai" && pet.Id == "family"
                 ? Path.Combine(path, state + ".gif") : null;
             return new StatusPet(active, answers, quiet, Gif("answers"), Gif("active"), Gif("attention"))
@@ -424,6 +430,7 @@ sealed class Look
         try { saved = Storage.Read<Saved>(path); }
         catch (Exception error) when (error is IOException or SerializationException or UnauthorizedAccessException) { }
         chosen = saved?.Pets ?? [];
+        if (chosen.TryGetValue("otto", out var old) && old is "otto" or "log" or "daoli" or "chestnut") chosen["otto"] = "family";
         Themes = AgentPet.Themes.All();
         Theme = FindTheme(saved?.Theme);
         Pet = ChosenPet(Theme);
@@ -455,7 +462,7 @@ sealed class Look
     {
         // The picker refreshes custom pictures. Keep bundled files and their clocks intact.
         var refreshed = AgentPet.Themes.All();
-        foreach (var theme in Themes.Where(t => t.Pets.Any(p => p is StatusPet or MediaPet)))
+        foreach (var theme in Themes.Where(t => t.Pets.Any(p => p is StatusPet)))
         {
             var index = refreshed.FindIndex(t => t.Id == theme.Id);
             if (index >= 0) refreshed[index] = theme;

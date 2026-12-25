@@ -42,7 +42,7 @@ sealed class PetView : FrameworkElement
         {
             SystemParameters.StaticPropertyChanged += AnimationPreferenceChanged;
             pet = store.Look.Pet;
-            if (pet is not (StatusPet or MediaPet)) StartMotion();
+            if (pet is not StatusPet) StartMotion();
             ReadAnimation();
             Refresh();
         };
@@ -98,29 +98,21 @@ sealed class PetView : FrameworkElement
 
     void UpdatePlayback()
     {
-        if (!IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation)
+        if (!IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation || pet is not StatusPet icons)
         {
             idle.Show(false);
             Play(null);
             return;
         }
-        if (pet is StatusPet icons)
-        {
-            var state = icons.State(overview, store.Reaction.Active);
-            idle.Show(state == TaskIcon.Quiet);
-            Play(icons.ClockFor(state, store.Reaction));
-        }
-        else
-        {
-            idle.Show(false);
-            Play((pet as MediaPet)?.Clock());
-        }
+        var state = icons.State(overview, store.Reaction.Active);
+        idle.Show(icons.ShowIdleHint(state));
+        Play(icons.ClockFor(state, store.Reaction));
     }
 
     /// <summary>Reads the GIF while nothing else is going on, so that the first laugh does not wait for it.</summary>
     void ReadAnimation()
     {
-        if (pet is StatusPet icons) Dispatcher.BeginInvoke(() =>
+        if (pet is StatusPet { IsOtto: false } icons) Dispatcher.BeginInvoke(() =>
         {
             if (IsLoaded && IsVisible && pet == icons) icons.AnswerAnimation(true, SystemParameters.ClientAreaAnimation);
         }, DispatcherPriority.ApplicationIdle);
@@ -146,7 +138,7 @@ sealed class PetView : FrameworkElement
         var from = pet as PixelPet;
         pet = next;
         morph = null;
-        if (next is StatusPet or MediaPet)
+        if (next is StatusPet)
         {
             motion?.Stop();
             motion = null;
@@ -191,25 +183,19 @@ sealed class PetView : FrameworkElement
 
         dc.PushTransform(new ScaleTransform(Unit, Unit));
         dc.PushTransform(new TranslateTransform(0, Snap(Headroom)));
-        if (pet is MediaPet media)
+        if (pet is StatusPet icons)
         {
-            var image = GetValue(StatusFrameProperty) as BitmapSource ?? media.Still;
-            var fit = Math.Min(108.0 / image.PixelWidth, 92.0 / image.PixelHeight);
+            var state = icons.State(overview, store.Reaction.Active);
+            var image = GetValue(StatusFrameProperty) as BitmapSource ?? icons.Still(state);
+            var fit = icons.IsOtto ? Math.Min(108.0 / image.PixelWidth, 92.0 / image.PixelHeight)
+                : 1.14 * Math.Min(114.0 / image.PixelWidth, 82.0 / image.PixelHeight);
             var w = fit * image.PixelWidth;
             var h = fit * image.PixelHeight;
             var bounds = new Rect(54.34 - w / 2, 117.5 - h, w, h);
-            if (media.Round) dc.PushClip(new EllipseGeometry(bounds));
-            dc.DrawImage(image, bounds);
-            if (media.Round) dc.Pop();
-        }
-        else if (pet is StatusPet icons)
-        {
-            var image = GetValue(StatusFrameProperty) as BitmapSource ?? icons.Select(overview, store.Reaction.Active);
-            var fit = 1.14 * Math.Min(114.0 / image.PixelWidth, 82.0 / image.PixelHeight);
-            var w = fit * image.PixelWidth;
-            var h = fit * image.PixelHeight;
             dc.PushTransform(idle.Offset);
-            dc.DrawImage(image, new Rect(54.34 - w / 2, 117.5 - h, w, h));
+            if (icons.Round(state)) dc.PushClip(new EllipseGeometry(bounds));
+            dc.DrawImage(image, bounds);
+            if (icons.Round(state)) dc.Pop();
             dc.Pop();
         }
         else
