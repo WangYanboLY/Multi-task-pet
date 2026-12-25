@@ -23,12 +23,15 @@ struct Pet: Identifiable {
     let id: String
     let name: String
     let art: Art
-    var preferredIcon: TaskIcon = .quiet
+    // An explicit egg selection differs from the automatic keyboard/egg pair.
+    var chosenIcon: TaskIcon?
+    var preferredIcon: TaskIcon { chosenIcon ?? .quiet }
 
     /// Only the artwork changes. Answer notifications still follow the actual event.
     func displayIcon(for status: TaskIcon) -> TaskIcon {
         guard case .status(let icons) = art else { return status }
-        if status == .quiet || (icons.isOtto && status == .active) { return preferredIcon }
+        if status == .quiet { return preferredIcon }
+        if status == .active { return chosenIcon ?? (icons.isOtto ? .quiet : .active) }
         return status
     }
 
@@ -175,7 +178,56 @@ private struct StatusPlayer: NSViewRepresentable {
 
 // MARK: What surrounds the pet
 
-/// The circle that stands for a lane, both above the pet and in the panel.
+/// Keep the three desktop counts the same size, even when the label reaches 99+.
+struct DesktopCounter: View {
+    let lane: Lane
+    let count: Int
+    let theme: PanelTheme
+
+    var body: some View {
+        let ink = theme.colors.laneInk
+        let mono = theme.id == "otto"
+        let inverted = mono && lane == .answers && count > 0
+        let fill = mono ? (inverted ? ink : Color.white) : theme.color(lane)
+        let text = inverted ? Color.white : (mono && count == 0 ? theme.colors.muted : ink)
+        let size: CGFloat = count > 99 ? 9.5 : (count > 9 ? 12 : 13)
+        ZStack {
+            if theme.style == .pixel {
+                Circle().fill(ink)
+                    .background { Circle().fill(PixelPet.edgeColor).padding(-1) }
+                    .offset(y: 1)
+            } else {
+                Circle().fill(Color.black.opacity(0.15)).padding(-1.25).offset(y: 1)
+            }
+            Circle().fill(fill)
+                .background { Circle().fill(theme.style == .pixel ? PixelPet.edgeColor : .white).padding(-1) }
+                .overlay {
+                    if !mono && count == 0 { Circle().fill(.white.opacity(0.52)) }
+                    if !mono && theme.style != .pixel {
+                        Circle().fill(LinearGradient(colors: [.white.opacity(0.36), .white.opacity(0.04)],
+                                                     startPoint: .top, endPoint: .bottom))
+                    }
+                    if theme.style == .pixel {
+                        Circle().strokeBorder(ink, lineWidth: 1)
+                    } else {
+                        Circle().strokeBorder(ink.opacity(mono ? 0.48 : 0.36), lineWidth: 0.8)
+                    }
+                }
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(.system(size: size, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(text)
+                .lineLimit(1)
+        }
+        .frame(width: 24, height: 24)
+        .padding(1)
+        .contentShape(Circle())
+        .help("\(lane.title)：\(count)")
+        .accessibilityLabel("\(lane.title) \(count)")
+    }
+}
+
+/// The count inside the dashboard lane button.
 struct LaneBadge: View {
     let lane: Lane
     let count: Int
@@ -185,6 +237,7 @@ struct LaneBadge: View {
     var body: some View {
         let isPixel = theme.style == .pixel
         let shadow = isPixel ? CGSize(width: 1, height: 1.5) : .zero
+        let edge = theme.id == "otto" ? Color.white : PixelPet.edgeColor
         let fontSize = diameter * (count > 99 ? 0.34 : 0.46)
         Text(count > 99 ? "99+" : "\(count)")
             .font(isPixel ? .system(size: fontSize, weight: .semibold) : .custom("STYuanti-SC-Bold", size: fontSize))
@@ -193,8 +246,8 @@ struct LaneBadge: View {
             .background { Circle().inset(by: 0.6).fill(theme.color(lane)) }
             .overlay { Circle().strokeBorder(theme.colors.laneInk, lineWidth: isPixel ? 1.25 : 1.6) }
             .background { Circle().fill(theme.colors.laneInk).offset(shadow) }
-            .background { Circle().fill(PixelPet.edgeColor).padding(-1) }
-            .background { Circle().fill(PixelPet.edgeColor).padding(-1).offset(shadow) }
+            .background { Circle().fill(edge).padding(-1) }
+            .background { Circle().fill(edge).padding(-1).offset(shadow) }
             .help("\(lane.title)：\(count)")
             .accessibilityLabel("\(lane.title) \(count)")
     }

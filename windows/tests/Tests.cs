@@ -155,13 +155,23 @@ static class Tests
                 var icons = (StatusPet)look.Pet;
                 Check(icons.DefaultIcon == TaskIcon.Quiet, $"{id} starts with its normal quiet picture");
                 Layout(picker, 1);
+                if (id == "nai")
+                {
+                    Check(icons.Select(7, 0, false) == icons.Active, "before any choice the running pet types");
+                    SelectDefault(picker, icons, TaskIcon.Quiet);
+                    look.Refresh();
+                    var restarted = (StatusPet)new Look().Pet;
+                    Check(icons.Select(7, 0, false) == icons.Quiet && restarted.Select(7, 0, false) == restarted.Quiet,
+                        "the first click on the highlighted egg applies during work and survives refresh and restart");
+                    Layout(picker, 1);
+                }
                 foreach (var (state, _) in ExpectedChoices(icons))
                 {
                     SelectDefault(picker, icons, state);
                     Layout(picker, 1);
                     Check(icons.DefaultIcon == state && look.Pet == icons && StatusGallery(picker, icons, look.Themes.Count)
                         && sounds == 0 && !store.Reaction.Active, $"{id}: selecting {state} highlights it silently without changing pets");
-                    StatusCases(icons);
+                    StatusCases(icons, state);
                 }
                 SelectDefault(picker, icons, id == "nai" ? TaskIcon.Answers : TaskIcon.Chestnut);
                 look.Refresh();
@@ -170,10 +180,22 @@ static class Tests
             Check(reopened.Theme.Id == "otto" && reopened.Pet is StatusPet { DefaultIcon: TaskIcon.Chestnut },
                 "the OTTO default survives refresh and restart");
             reopened.Choose(reopened.Themes.Single(theme => theme.Id == "nai"));
-            Check(reopened.Pet is StatusPet { DefaultIcon: TaskIcon.Answers },
+            Check(reopened.Pet is StatusPet { DefaultIcon: TaskIcon.Answers } saved && saved.Select(7, 0, false) == saved.Answers,
                 "the separate 奶龙 default also survives refresh and restart");
+            reopened.ResetNaiDefault();
+            Check(reopened.Pet is StatusPet { HasExplicitDefault: false } reset && reset.Select(7, 0, false) == reset.Active
+                && reset.Select(0, 0, false) == reset.Quiet, "reset restores automatic typing and the idle egg immediately");
+            var automatic = new Look();
+            Check(automatic.Pet is StatusPet { HasExplicitDefault: false } restored && restored.Select(7, 0, false) == restored.Active
+                && automatic.Themes.Single(theme => theme.Id == "otto").Pets.Single() is StatusPet { DefaultIcon: TaskIcon.Chestnut },
+                "reset persists without removing the OTTO choice");
+            File.WriteAllText(path, """{"theme":"nai","pets":{"nai":"family"}}""");
+            Check(new Look().Pet is StatusPet legacy && legacy.Select(7, 0, false) == legacy.Active,
+                "old files without defaults retain automatic typing");
             File.WriteAllText(path, """{"theme":"nai","defaults":{"nai":"chestnut","otto":"not-an-icon"}}""");
             var invalid = new Look();
+            Check(invalid.Pet is StatusPet fallback && fallback.Select(7, 0, false) == fallback.Active,
+                "invalid 奶龙 defaults still type during work");
             invalid.Choose(invalid.Themes.Single(theme => theme.Id == "otto"));
             Check(invalid.Themes.SelectMany(theme => theme.Pets).OfType<StatusPet>()
                 .All(pet => pet.DefaultIcon == TaskIcon.Quiet), "unsupported and unknown defaults fall back to quiet");
@@ -311,7 +333,7 @@ static class Tests
         Check(!reaction.Active && !See(Answer("g", null, "2026-12-24T12:09:00Z")) && See(Answer("a", "3")), "ending it early leaves the next answer its three seconds");
     }
 
-    static void StatusCases(StatusPet pet)
+    static void StatusCases(StatusPet pet, TaskIcon? choice = null)
     {
         // The same 54 situations as on the Mac.
         var nowhere = Storage.PathOf("missing.json");
@@ -325,7 +347,7 @@ static class Tests
                             .SelectMany(part => Enumerable.Range(0, part.Count).Select(number =>
                                 new AgentTask { Id = $"{part.Lane} {number}", Source = "Codex", Lane = Lanes.Key(part.Lane) })).ToList();
                         var expected = reacting && answers > 0 ? TaskIcon.Answers : attention > 0 ? TaskIcon.Attention
-                            : running > 0 && !pet.IsOtto ? TaskIcon.Active : pet.DefaultIcon;
+                            : choice ?? (running > 0 && !pet.IsOtto ? TaskIcon.Active : TaskIcon.Quiet);
                         var overview = new Overview(tasks, new Handled(nowhere), new ReadAnswers(nowhere));
                         if (pet.State(overview, reacting) != expected || pet.Select(overview, reacting) != pet.Still(expected))
                             wrong.Add($"{running} running, {answers} unread, {attention} waiting, new: {reacting}");
@@ -906,7 +928,14 @@ static class Tests
             Refresh();
             Check(Previews() && Shows(icons.Attention), "the desktop returns to attention while previews continue");
             Finish(Lane.Attention);
-            Check(Shows(icons.Active), "clearing attention restores the running loop");
+            Check(store.Overview.Count(Lane.Running) > 0 && Shows(icons.Answers),
+                "clearing attention restores the selected laugh even with work in progress");
+            SelectDefault(picker, icons, TaskIcon.Quiet);
+            Refresh();
+            Check(Shows(icons.Quiet) && !store.Reaction.Active, "the selected egg replaces the laugh immediately during work");
+            SelectDefault(picker, icons, TaskIcon.Answers);
+            Refresh();
+            Check(Shows(icons.Answers) && !store.Reaction.Active, "the selected laugh resumes without a new notification");
             Finish(Lane.Running);
             setTime(20000);
             Refresh();

@@ -71,6 +71,12 @@ sealed class LookPicker : UserControl
     FrameworkElement StatusGallery(Kit kit, StatusPet icons)
     {
         var row = new UniformGrid { Columns = icons.Choices.Count, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
+        if (kit.Theme.Id == "nai")
+        {
+            var reset = new MenuItem { Header = "恢复自动切换", IsEnabled = icons.HasExplicitDefault };
+            reset.Click += (_, _) => look.ResetNaiDefault();
+            row.ContextMenu = new ContextMenu { Items = { reset } };
+        }
         foreach (var state in icons.Choices)
         {
             var name = state switch
@@ -86,7 +92,7 @@ sealed class LookPicker : UserControl
             {
                 Content = new StatusImage(icons, state, 90), Named = name, IsChosenPet = selected,
                 Action = () => look.Choose(state), Margin = new Thickness(Gap / 2),
-                Height = kit.Theme.Id == "nai" ? 110 : icons.IsOtto ? 104 : 96
+                Height = kit.Theme.Id is "nai" or "otto" ? 110 : 96
             };
             AutomationProperties.SetItemStatus(button, selected ? "已设为常态" : "设为常态");
             row.Children.Add(button);

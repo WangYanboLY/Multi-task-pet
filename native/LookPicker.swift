@@ -110,7 +110,7 @@ struct LookPicker: View {
                     TaskPicture(icons: icons, status: icon)
                         .frame(width: side, height: side)
                         .frame(maxWidth: .infinity)
-                        .frame(height: theme.id == "nai" ? 110 : 106)
+                        .frame(height: 110)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PetSpot(selected: selected))
@@ -120,6 +120,12 @@ struct LookPicker: View {
             }
         }
         .frame(height: 126)
+        .contextMenu {
+            if theme.id == "nai" {
+                Button("恢复自动切换") { look.resetNaiDefault() }
+                    .disabled(look.pet.chosenIcon == nil)
+            }
+        }
     }
 }
 
@@ -194,21 +200,11 @@ private struct SpotShape: View {
                                 style: StrokeStyle(lineWidth: 3.3, lineCap: .round))
                         .frame(width: 112, height: 66)
                 }
-        case .honey where theme.id == "nai":
+        case .honey where theme.id == "nai" || theme.id == "otto":
             Capsule()
                 .fill(theme.colors.ink.opacity(isHint ? 0.32 : 1))
                 .frame(width: 20, height: 4)
                 .offset(y: 52)
-        case .honey where theme.id == "otto":
-            let slot = RoundedRectangle(cornerRadius: 14)
-            slot.fill(theme.colors.desk.opacity(isHint ? 0.45 : 1))
-                .overlay {
-                    if !isHint {
-                        slot.strokeBorder(Color(hex: 0x749ABA), lineWidth: 1.6)
-                        slot.inset(by: 3.5).stroke(.white.opacity(0.85), lineWidth: 1.4)
-                    }
-                }
-                .frame(width: 118, height: 104)
         case .honey:
             let caramel = Color(hex: 0xCB914D)
             BiscuitSpot()

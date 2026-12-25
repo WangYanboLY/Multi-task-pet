@@ -18,8 +18,8 @@ sealed class PetView : FrameworkElement
     static readonly Size Design = new(124, 158);
     /// <summary>Room for a hop above the circles, which float higher over the taller drawn pets.</summary>
     const double Headroom = 32, CircleLift = 16;
-    static readonly (Lane Lane, Point Center, double Diameter)[] Circles =
-        [(Lane.Running, new(20.5, 22), 21), (Lane.Answers, new(51, 25.5), 29), (Lane.Attention, new(79, 14), 23)];
+    static readonly (Lane Lane, Point Center)[] Circles =
+        [(Lane.Running, new(25, 20)), (Lane.Answers, new(54, 16)), (Lane.Attention, new(83, 20))];
     static readonly DependencyProperty StatusFrameProperty = DependencyProperty.Register(
         "StatusFrame", typeof(BitmapSource), typeof(PetView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
@@ -166,11 +166,18 @@ sealed class PetView : FrameworkElement
 
     protected override Size MeasureOverride(Size available) => new(Design.Width * Unit, Design.Height * Unit);
 
+    // Pointer targets move with the counters even at the top of a hop.
+    double CounterOffset(Pose pose, double density) =>
+        Paint.Snap((IsPixel ? 0 : -CircleLift) + (pose.Lift > 0 ? -pose.Lift * 3.5 : pose.Bent ? 1 : 0), density);
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         var point = e.GetPosition(this);
+        var unit = Unit;
+        var density = unit * Paint.Dpi(this);
+        var local = new Point(point.X / unit, point.Y / unit - Paint.Snap(Headroom, density) - CounterOffset(motion?.Pose ?? default, density));
         foreach (var circle in Circles)
-            if ((new Point(point.X / Unit, point.Y / Unit - Headroom + (IsPixel ? 0 : CircleLift)) - circle.Center).Length <= circle.Diameter / 2 + 1) Pointed?.Invoke(circle.Lane);
+            if ((local - circle.Center).Length <= PetArt.CounterRadius + 1) Pointed?.Invoke(circle.Lane);
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -208,8 +215,8 @@ sealed class PetView : FrameworkElement
             dc.Pop();
         }
 
-        dc.PushTransform(new TranslateTransform(0, Snap((IsPixel ? 0 : -CircleLift) + (pose.Lift > 0 ? -rise : pose.Bent ? 1 : 0))));
-        foreach (var circle in Circles) PetArt.Badge(dc, theme, circle.Lane, overview.Count(circle.Lane), circle.Center, circle.Diameter, density);
+        dc.PushTransform(new TranslateTransform(0, CounterOffset(pose, density)));
+        foreach (var circle in Circles) PetArt.Counter(dc, theme, circle.Lane, overview.Count(circle.Lane), circle.Center);
         dc.Pop();
         if (pose.Asleep)
         {

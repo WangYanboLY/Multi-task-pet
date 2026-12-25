@@ -50,11 +50,11 @@ struct PanelBox: InsettableShape {
         case .pencil:
             return role == .window ? Self.sketchbook(rect, inset: inset) : Self.rounded(rect, radius: size(0, 13, 10))
         case .honey:
+            if themeID == "otto" { return Self.rounded(rect, radius: size(18, 12, 8)) }
             if role == .window {
                 if themeID == "nai" { return Self.dome(rect) }
-                return Self.roundedWindow(rect, inset: inset, handheld: themeID == "otto")
+                return Self.roundedWindow(rect, inset: inset)
             }
-            if themeID == "otto" { return Self.rounded(rect, radius: size(0, 12, 8)) }
             return Self.rounded(rect, radius: size(0, 18, rect.height))
         case .jade:
             switch role {
@@ -207,15 +207,14 @@ struct PanelBox: InsettableShape {
         }
     }
 
-    private static func roundedWindow(_ r: CGRect, inset: CGFloat, handheld: Bool) -> Path {
-        let top = max(0, min((handheld ? 22 : 24) - inset, min(r.width, r.height) / 2))
-        let bottom = max(0, min((handheld ? 38 : 32) - inset, min(r.width, r.height) / 2))
-        let left = handheld ? top : bottom
+    private static func roundedWindow(_ r: CGRect, inset: CGFloat) -> Path {
+        let top = max(0, min(24 - inset, min(r.width, r.height) / 2))
+        let bottom = max(0, min(32 - inset, min(r.width, r.height) / 2))
         return Path { path in
             path.move(to: CGPoint(x: r.minX + top, y: r.minY))
             for (x, y, radius, start) in [(r.maxX - top, r.minY + top, top, -90.0),
                                           (r.maxX - bottom, r.maxY - bottom, bottom, 0),
-                                          (r.minX + left, r.maxY - left, left, 90),
+                                          (r.minX + bottom, r.maxY - bottom, bottom, 90),
                                           (r.minX + top, r.minY + top, top, 180)] {
                 path.addArc(center: CGPoint(x: x, y: y), radius: radius, startAngle: .degrees(start),
                             endAngle: .degrees(start + 90), clockwise: false)
@@ -283,7 +282,7 @@ extension PanelTheme {
         case .honey:
             if id == "nai", role == .window { return (Color(hex: 0xA66433), 1.9) }
             if id == "otto" {
-                return role == .window ? (Color(hex: 0x48637D), 1.9) : (Color(hex: 0x7C97AF), 1.15)
+                return role == .window ? (Color(hex: 0x292929), 1.35) : (Color(hex: 0xB8B8B8), 1)
             }
             return (role == .window ? colors.ink : Color(hex: 0xBC8248), role == .window ? 2 : 1.2)
         case .jade: return (role == .window ? colors.ink.opacity(0.7) : Color(hex: 0x8DB394), role == .window ? 1.5 : 1.1)
@@ -305,7 +304,7 @@ struct PanelTrim: View {
             Canvas { context, size in
                 switch theme.id {
                 case "nai": dome(&context, size)
-                case "otto": handheld(&context, size)
+                case "otto": break
                 default: storefront(&context, size)
                 }
             }
@@ -587,32 +586,6 @@ struct PanelTrim: View {
         smile.move(to: CGPoint(x: -4.7, y: 25))
         smile.addQuadCurve(to: CGPoint(x: 4.7, y: 25), control: CGPoint(x: 0, y: 28.8))
         draw.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
-    }
-
-    /// A small direction pad, speaker grille and two buttons on the handheld casing.
-    private func handheld(_ draw: inout GraphicsContext, _ size: CGSize) {
-        let rim = PanelBox(.honey, .window, themeID: "otto").inset(by: 3.6)
-        draw.stroke(rim.path(in: CGRect(origin: .zero, size: size)), with: .color(.white.opacity(0.82)), lineWidth: 1.5)
-        draw.translateBy(x: trimCenter(size.width), y: 25)
-        let pad = Color(hex: 0x49647D)
-        for bar in [CGRect(x: -36.5, y: -3, width: 17, height: 6),
-                    CGRect(x: -31, y: -8.5, width: 6, height: 17)] {
-            draw.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(pad))
-        }
-        draw.dot(CGPoint(x: -28, y: 0), 2, 2, Color(hex: 0x7394AE))
-        let slot = Path(roundedRect: CGRect(x: -1.2, y: -5, width: 2.4, height: 10), cornerRadius: 1.2)
-        for x: CGFloat in [-7.5, -2.5, 2.5, 7.5] {
-            var grille = draw
-            grille.translateBy(x: x, y: 0)
-            grille.rotate(by: .degrees(14))
-            grille.fill(slot, with: .color(Color(hex: 0x819DB4)))
-        }
-        for (center, paint) in [(CGPoint(x: 22, y: 3), Color(hex: 0x79AACB)),
-                                (CGPoint(x: 34, y: -3), Color(hex: 0xEE8E84))] {
-            draw.dot(center, 5.9, 5.9, Color(hex: 0x48637D))
-            draw.dot(center, 4.7, 4.7, paint)
-            draw.dot(CGPoint(x: center.x - 1.4, y: center.y - 1.8), 1.1, 1.1, .white.opacity(0.8))
-        }
     }
 
     private func storefront(_ draw: inout GraphicsContext, _ size: CGSize) {

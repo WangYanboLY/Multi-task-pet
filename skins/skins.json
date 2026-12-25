@@ -48,8 +48,8 @@
     {
       "id": "otto", "name": "OTTO", "shape": "honey",
       "colors": {
-        "desk": "#D0E4F1", "paper": "#F5F9FD", "card": "#FFFFFF", "ink": "#2C4259", "muted": "#60758A",
-        "running": "#AEDECE", "answers": "#FFDA82", "attention": "#FFAB9B", "laneInk": "#2C4056"
+        "desk": "#EDEDED", "paper": "#F9F9F9", "card": "#FFFFFF", "ink": "#1C1C1C", "muted": "#646464",
+        "running": "#DFDFDF", "answers": "#D3D3D3", "attention": "#C7C7C7", "laneInk": "#1C1C1C"
       },
       "pets": [
         {"id": "family", "name": "OTTO", "statusIcons": true}

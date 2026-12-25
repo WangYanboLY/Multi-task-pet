@@ -86,17 +86,22 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
     public bool IsOtto => attentionPicture != null;
     public BitmapSource Chestnut { get; } = chestnut ?? quiet;
     public IReadOnlyList<TaskIcon> Choices { get; } = Options(attentionStill != null, chestnut != null);
-    public TaskIcon DefaultIcon { get; private set; } = TaskIcon.Quiet;
+    // No choice yet and an explicit egg share a thumbnail, but only the former types during work.
+    TaskIcon? chosenIcon;
+    public bool HasExplicitDefault => chosenIcon.HasValue;
+    public TaskIcon DefaultIcon => chosenIcon ?? TaskIcon.Quiet;
     public string? AnswerSound { get; } = answerSound;
     public bool Round(TaskIcon state) => IsOtto && state == TaskIcon.Attention;
     public bool ShowIdleHint(TaskIcon state) => !IsOtto && state == TaskIcon.Quiet;
 
     public bool ChooseDefault(TaskIcon state)
     {
-        if (DefaultIcon == state || !Choices.Contains(state)) return false;
-        DefaultIcon = state;
+        if (chosenIcon == state || !Choices.Contains(state)) return false;
+        chosenIcon = state;
         return true;
     }
+
+    public void ResetDefault() => chosenIcon = null;
 
     public BitmapSource Still(TaskIcon state) => state switch
     {
@@ -135,8 +140,12 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
         return clock;
     }
 
-    TaskIcon State(int running, int attention, bool reacting) =>
-        reacting ? TaskIcon.Answers : attention > 0 ? TaskIcon.Attention : running > 0 && !IsOtto ? TaskIcon.Active : DefaultIcon;
+    TaskIcon State(int running, int attention, bool reacting)
+    {
+        if (reacting) return TaskIcon.Answers;
+        if (attention > 0) return TaskIcon.Attention;
+        return chosenIcon ?? (running > 0 && !IsOtto ? TaskIcon.Active : TaskIcon.Quiet);
+    }
 
     public TaskIcon State(Overview overview, bool reacting) =>
         State(overview.Count(Lane.Running), overview.Count(Lane.Attention), reacting && overview.Count(Lane.Answers) > 0);
@@ -492,6 +501,14 @@ sealed class Look
     {
         if (Pet is not StatusPet icons || !icons.ChooseDefault(state)) return;
         defaults[Theme.Id] = state.ToString().ToLowerInvariant();
+        Save();
+    }
+
+    public void ResetNaiDefault()
+    {
+        if (Theme.Id != "nai" || Pet is not StatusPet { HasExplicitDefault: true } icons) return;
+        icons.ResetDefault();
+        defaults.Remove(Theme.Id);
         Save();
     }
 

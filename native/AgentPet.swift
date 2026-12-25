@@ -9,10 +9,10 @@ private struct PetView: View {
     /// Room for a hop above the count circles, which float higher over the taller drawn pets.
     private static let headroom: CGFloat = 32
     private static let lift: CGFloat = 16
-    private static let circles: [(lane: Lane, center: CGPoint, diameter: CGFloat)] = [
-        (.running, CGPoint(x: 20.5, y: 22), 21),
-        (.answers, CGPoint(x: 51, y: 25.5), 29),
-        (.attention, CGPoint(x: 79, y: 14), 23)
+    private static let circles: [(lane: Lane, center: CGPoint)] = [
+        (.running, CGPoint(x: 25, y: 20)),
+        (.answers, CGPoint(x: 54, y: 16)),
+        (.attention, CGPoint(x: 83, y: 20))
     ]
 
     @ObservedObject var store: TaskStore
@@ -48,7 +48,7 @@ private struct PetView: View {
 
     private func badges(_ overview: Overview) -> some View {
         ForEach(Self.circles, id: \.lane) { circle in
-            LaneBadge(lane: circle.lane, count: overview.count(circle.lane), theme: look.theme, diameter: circle.diameter)
+            DesktopCounter(lane: circle.lane, count: overview.count(circle.lane), theme: look.theme)
                 .onHover { if $0 { onLane(circle.lane) } }
                 .position(circle.center)
         }

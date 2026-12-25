@@ -43,10 +43,18 @@ final class PetLook: ObservableObject {
     /// A visual preference within the same pet, independent of the reaction timer.
     func chooseDefault(_ icon: TaskIcon) {
         guard case .status(let icons) = pet.art, icons.options.contains(icon),
-              icon != pet.preferredIcon else { return }
-        pet.preferredIcon = icon
+              icon != pet.chosenIcon else { return }
+        pet.chosenIcon = icon
         var chosen = defaults.dictionary(forKey: Self.defaultsKey) ?? [:]
         chosen[theme.id] = icon.rawValue
+        defaults.set(chosen, forKey: Self.defaultsKey)
+    }
+
+    func resetNaiDefault() {
+        guard theme.id == "nai" else { return }
+        pet.chosenIcon = nil
+        var chosen = defaults.dictionary(forKey: Self.defaultsKey) ?? [:]
+        chosen.removeValue(forKey: theme.id)
         defaults.set(chosen, forKey: Self.defaultsKey)
     }
 
@@ -65,7 +73,7 @@ final class PetLook: ObservableObject {
         if case .status(let icons) = pet.art,
            let value = UserDefaults.standard.dictionary(forKey: defaultsKey)?[theme.id] as? String,
            let icon = TaskIcon(rawValue: value), icons.options.contains(icon) {
-            pet.preferredIcon = icon
+            pet.chosenIcon = icon
         }
         return pet
     }

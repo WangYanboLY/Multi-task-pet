@@ -63,7 +63,7 @@ private struct PanelFrame: ViewModifier {
             } else {
                 let box = PanelBox(theme.style, role, themeID: theme.id), outline = theme.outline(role)
                 ZStack {
-                    if lifted { box.fill(theme.colors.ink.opacity(0.1)).offset(y: depth) }
+                    if lifted && theme.id != "otto" { box.fill(theme.colors.ink.opacity(0.1)).offset(y: depth) }
                     box.fill(fill)
                     box.strokeBorder(outline.color, style: StrokeStyle(lineWidth: outline.width, lineJoin: .round))
                 }
@@ -103,11 +103,12 @@ struct PanelButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let down = configuration.isPressed || sunken
+        let drop: CGFloat = theme.id == "otto" ? (configuration.isPressed ? 1 : 0) : (down ? 2 : 0)
         return configuration.label
             .foregroundStyle(ink ?? theme.colors.ink)
             .opacity(isEnabled ? 1 : 0.35)
             .panelFrame(fill ?? theme.colors.card, lifted: !down, depth: 2, role: .control)
-            .offset(x: down && theme.style == .pixel ? 2 : 0, y: down ? 2 : 0)
+            .offset(x: down && theme.style == .pixel ? 2 : 0, y: drop)
             .contentShape(Rectangle())
     }
 }

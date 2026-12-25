@@ -231,6 +231,12 @@ sealed class PressButton : Button
     void Sink()
     {
         RenderTransformOrigin = new Point(0.5, 0.5);
+        // OTTO's flat buttons stay on the same baseline when selected.
+        if (theme.Id == "otto" && fill != null)
+        {
+            RenderTransform = IsPressed ? new TranslateTransform(0, 1) : Transform.Identity;
+            return;
+        }
         RenderTransform = IsDown ? new TranslateTransform(theme.IsPixel ? 2 : 0, 2)
             : IsPressed && IsChosenPet != null ? new ScaleTransform(0.95, 0.95) : Transform.Identity;
     }

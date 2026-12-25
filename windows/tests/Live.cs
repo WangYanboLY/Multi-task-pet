@@ -92,7 +92,7 @@ static class Live
         Check(panel.Right <= area.Right && panel.Bottom <= area.Bottom && panel.Left >= 0 && panel.Top >= 0, "the panel stays on the screen");
         Check(GetForegroundWindow() == before, "the panel leaves the keyboard where it was");
         // The red circle sits at the top right of the pet.
-        Move(pet.Left + pet.Width * 79 / 124, pet.Top + pet.Height * 46 / 158);
+        Move(pet.Left + pet.Width * 83 / 124, pet.Top + pet.Height * 52 / 158);
         Check(Wait(() => Part("升级构建脚本") != null, 3), "pointing at the red circle shows what waits for the user");
         Thread.Sleep(500);
         Picture("3-red-circle");
@@ -280,7 +280,12 @@ static class Live
         Check(!Matches(idle, suona) && Differ(suona, chestnut), "choosing either OTTO still changes the running pet");
         Picture("9-otto-chestnut");
         Press("奶龙");
+        var typing = Figure(pet);
+        Press("绿眼奶蛋");
+        var egg = Figure(pet);
         Press("捧腹奶蛙");
+        Check(PetName().Contains("进行中 2，新回答 1，需要处理 0") && Differ(typing, egg) && Differ(egg, Figure(pet)),
+            "choosing the highlighted egg, then the laugh, changes the desktop immediately with work still running");
         var saved = File.ReadAllText(Storage.PathOf("look.json"));
         Check(saved.Contains("\"answers\"") && saved.Contains("\"chestnut\""), "both status defaults are saved independently");
         Picture("9-nai-laugh-default");

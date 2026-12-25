@@ -79,20 +79,80 @@ static class PetArt
         }).ToArray();
     }
 
-    /// <summary>The circle that stands for a lane, both above the pet and in the panel.</summary>
+    /// <summary>The count shown inside a dashboard lane button.</summary>
     public static void Badge(DrawingContext dc, Theme theme, Lane lane, int count, Point center, double diameter, double density)
     {
         var ink = theme.Colors.LaneInk;
+        var edge = theme.Id == "otto" ? Colors.White : Edge;
         var radius = diameter / 2;
         var shadow = theme.IsPixel ? new Vector(1, 1.5) : default;
         var line = theme.IsPixel ? 1.25 : 1.6;
         void Circle(Color color, double size, Vector offset) => dc.DrawEllipse(Paint.Brush(color), null, center + offset, size, size);
-        Circle(Edge, radius + 1, shadow);
-        Circle(Edge, radius + 1, default);
+        Circle(edge, radius + 1, shadow);
+        Circle(edge, radius + 1, default);
         Circle(ink, radius, shadow);
         dc.DrawEllipse(Paint.Brush(theme.Of(lane)), Paint.Pen(ink, line), center, radius - line / 2, radius - line / 2);
         var text = Lettering.Format(count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture), ink, true, diameter * (count > 99 ? 0.34 : 0.46), density);
         dc.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
+    }
+
+    public const double CounterRadius = 12;
+    static readonly LinearGradientBrush Sheen = MakeSheen();
+    static readonly Geometry?[] Digits = new Geometry?[101];
+
+    static LinearGradientBrush MakeSheen()
+    {
+        var brush = new LinearGradientBrush(Paint.Brush(Colors.White, 0.36).Color, Paint.Brush(Colors.White, 0.04).Color,
+            new Point(0, 0), new Point(0, 1));
+        brush.Freeze();
+        return brush;
+    }
+
+    // Center the visible digits, not the font's line height. The 101 possible labels
+    // are vector outlines, so jumping, changing DPI and GIF redraws reuse them.
+    static Geometry CounterLabel(int count)
+    {
+        int index = Math.Min(count, 100);
+        if (Digits[index] is { } cached) return cached;
+        var text = new FormattedText(index == 100 ? "99+" : index.ToString(CultureInfo.InvariantCulture),
+            CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
+            index == 100 ? 9.5 : index >= 10 ? 12 : 13, Brushes.Black, null, TextFormattingMode.Ideal, 1);
+        var glyph = text.BuildGeometry(new Point());
+        glyph.Freeze();
+        return Digits[index] = glyph;
+    }
+
+    /// <summary>One of the three small counters floating above the pet.</summary>
+    public static void Counter(DrawingContext dc, Theme theme, Lane lane, int count, Point center)
+    {
+        const double r = CounterRadius;
+        var ink = theme.Colors.LaneInk;
+        var mono = theme.Id == "otto";
+        var inverse = mono && lane == Lane.Answers && count > 0;
+        var fill = mono ? (inverse ? ink : Colors.White) : theme.Of(lane);
+        if (count == 0 && !mono) fill = Paint.Mix(fill, Colors.White, 0.52);
+        var shadow = center + new Vector(0, 1);
+        if (theme.IsPixel)
+        {
+            dc.DrawEllipse(Paint.Brush(Edge), null, shadow, r + 1, r + 1);
+            dc.DrawEllipse(Paint.Brush(Edge), null, center, r + 1, r + 1);
+            dc.DrawEllipse(Paint.Brush(ink), null, shadow, r, r);
+            dc.DrawEllipse(Paint.Brush(fill), Paint.Pen(ink, 1), center, r - 0.5, r - 0.5);
+        }
+        else
+        {
+            dc.DrawEllipse(Paint.Brush(Colors.Black, 0.15), null, shadow, r + 1.25, r + 1.25);
+            dc.DrawEllipse(Brushes.White, null, center, r + 1, r + 1);
+            dc.DrawEllipse(Paint.Brush(fill), null, center, r, r);
+            dc.DrawEllipse(mono ? null : Sheen, Paint.Pen(ink, 0.8, mono ? 0.48 : 0.36), center, r - 0.4, r - 0.4);
+        }
+        var label = CounterLabel(count);
+        var bounds = label.Bounds;
+        var color = inverse ? Colors.White : mono && count == 0 ? Paint.Hex(0x646464) : ink;
+        dc.PushTransform(new TranslateTransform(center.X - bounds.X - bounds.Width / 2, center.Y - bounds.Y - bounds.Height / 2));
+        dc.DrawGeometry(Paint.Brush(color), null, label);
+        dc.Pop();
     }
 
     /// <summary>The little "z z z" of a sleeping pet, one more letter per frame.</summary>

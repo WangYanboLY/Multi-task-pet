@@ -42,10 +42,11 @@ struct TaskIconTests {
         for family in [icons, otto] {
             var pet = Pet(id: "family", name: "demo", art: .status(family))
             precondition(pet.preferredIcon == .quiet)
+            precondition(pet.displayIcon(for: .active) == (family.isOtto ? .quiet : .active))
             for choice in family.options {
-                pet.preferredIcon = choice
+                pet.chosenIcon = choice
                 precondition(pet.displayIcon(for: .quiet) == choice)
-                precondition(pet.displayIcon(for: .active) == (family.isOtto ? choice : .active))
+                precondition(pet.displayIcon(for: .active) == choice)
                 precondition(pet.displayIcon(for: .attention) == .attention)
                 precondition(pet.displayIcon(for: .answers) == .answers)
             }
