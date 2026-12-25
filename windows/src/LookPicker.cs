@@ -85,7 +85,8 @@ sealed class LookPicker : UserControl
             var button = new PressButton(kit.Theme, null, false)
             {
                 Content = new StatusImage(icons, state, 90), Named = name, IsChosenPet = selected,
-                Action = () => look.Choose(state), Height = icons.IsOtto ? 104 : 96, Margin = new Thickness(Gap / 2)
+                Action = () => look.Choose(state), Margin = new Thickness(Gap / 2),
+                Height = kit.Theme.Id == "nai" ? 110 : icons.IsOtto ? 104 : 96
             };
             AutomationProperties.SetItemStatus(button, selected ? "已设为常态" : "设为常态");
             row.Children.Add(button);

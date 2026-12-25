@@ -110,7 +110,7 @@ struct LookPicker: View {
                     TaskPicture(icons: icons, status: icon)
                         .frame(width: side, height: side)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 106)
+                        .frame(height: theme.id == "nai" ? 110 : 106)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PetSpot(selected: selected))
@@ -164,7 +164,7 @@ private struct PetSpot: ButtonStyle {
     }
 }
 
-/// Each theme lends the selected pet its own backdrop.
+/// Each theme marks its selected pet.
 private struct SpotShape: View {
     let theme: PanelTheme
     let color: Color
@@ -194,6 +194,11 @@ private struct SpotShape: View {
                                 style: StrokeStyle(lineWidth: 3.3, lineCap: .round))
                         .frame(width: 112, height: 66)
                 }
+        case .honey where theme.id == "nai":
+            Capsule()
+                .fill(theme.colors.ink.opacity(isHint ? 0.32 : 1))
+                .frame(width: 20, height: 4)
+                .offset(y: 52)
         case .honey where theme.id == "otto":
             let slot = RoundedRectangle(cornerRadius: 14)
             slot.fill(theme.colors.desk.opacity(isHint ? 0.45 : 1))

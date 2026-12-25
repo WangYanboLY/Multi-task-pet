@@ -343,6 +343,16 @@ static class Tests
             Check(false, "one status pet is bundled in the 奶龙 theme");
             return;
         }
+        foreach (var hover in new[] { false, true })
+        {
+            var mark = new DrawingGroup();
+            using (var dc = mark.Open())
+                Shapes.Spot(dc, nai, new Rect(0, 0, 120, 110), nai.Colors.Running, hover, 1);
+            Check(mark.Bounds == new Rect(50, 105, 20, 4) && mark.Children.Count == 1
+                && mark.Children[0] is GeometryDrawing { Pen: null, Brush: SolidColorBrush brush }
+                && brush.Color == Paint.Brush(nai.Colors.Ink, hover ? 0.32 : 1).Color,
+                $"奶龙 {(hover ? "hover" : "selection")} draws only a short mark below the picture");
+        }
         var icons = new[] { pet.Active, pet.Attention, pet.Answers, pet.Quiet };
         Check(icons.Distinct().Count() == 4 && icons.All(icon => icon.IsFrozen && icon.PixelWidth > 0 && icon.PixelHeight > 0)
             && new[] { pet.ActiveFallback, pet.Answers, pet.Quiet }.All(icon => icon is CroppedBitmap),

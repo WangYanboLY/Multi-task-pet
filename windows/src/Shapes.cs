@@ -707,7 +707,7 @@ static class Shapes
             new CombinedGeometry(GeometryCombineMode.Exclude, new EllipseGeometry(middle, 10, 10), new EllipseGeometry(middle, 3.6, 3.6)));
     }
 
-    /// <summary>Each theme lends the selected pet its own backdrop.</summary>
+    /// <summary>Each theme marks the selected pet in its own way.</summary>
     public static void Spot(DrawingContext dc, Theme theme, Rect cell, Color color, bool isHint, double dpi)
     {
         var center = new Point(cell.Left + cell.Width / 2, cell.Top + cell.Height / 2);
@@ -735,6 +735,11 @@ static class Shapes
                     isHint ? null : Paint.Pen(Paint.Hex(0x749ABA), 1.6), bezel, 14, 14);
                 if (!isHint)
                     dc.DrawRoundedRectangle(null, Paint.Pen(Colors.White, 1.4, 0.85), Paint.Inset(bezel, 3.5), 10.5, 10.5);
+                break;
+            case Shape.Honey when theme.Id == "nai":
+                // Leave the 90-DIP picture clear, with a five-DIP gap above the mark.
+                dc.DrawRoundedRectangle(Paint.Brush(theme.Colors.Ink, isHint ? 0.32 : 1), null,
+                    new Rect(center.X - 10, center.Y + 50, 20, 4), 2, 2);
                 break;
             case Shape.Honey:
                 var caramel = Paint.Hex(0xCB914D);
