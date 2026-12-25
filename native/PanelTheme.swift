@@ -19,6 +19,42 @@ extension Color: Decodable {
     }
 }
 
+/// Per-pet decoration shared by the two desktop apps. A missing catalog leaves
+/// the original title and frame intact.
+struct PetFrame: Decodable {
+    let theme: String
+    let pet: String
+    let desk: Color
+    let accent: Color
+    let motif: String
+
+    private struct Catalog: Decodable {
+        struct Glyph: Decodable {
+            let id: String
+            let rows: [String]
+        }
+        let frames: [PetFrame]
+        let glyphs: [Glyph]
+    }
+
+    private static let catalog: Catalog? = {
+        guard let file = Bundle.main.resourceURL?.appendingPathComponent("skins/frames.json"),
+              let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(Catalog.self, from: data)
+    }()
+
+    static func find(theme: String, pet: String) -> PetFrame? {
+        guard theme == "pixel" || theme == "line" || theme == "pencil" else { return nil }
+        return catalog?.frames.first { $0.theme == theme && $0.pet == pet }
+    }
+
+    var glyph: [String]? {
+        guard let rows = Self.catalog?.glyphs.first(where: { $0.id == motif })?.rows,
+              rows.count == 9, rows.allSatisfy({ $0.count == 9 }) else { return nil }
+        return rows
+    }
+}
+
 /// A drawing style for the panel together with the pets that belong to it.
 struct PanelTheme: Identifiable {
     enum Style: String, Decodable { case pixel, ink, pencil, honey, jade, tech }
@@ -26,11 +62,12 @@ struct PanelTheme: Identifiable {
     let id: String
     let name: String
     let style: Style
-    let colors: Colors
+    private(set) var colors: Colors
     let pets: [Pet]
+    private(set) var frame: PetFrame?
 
     struct Colors: Decodable {
-        let desk: Color
+        var desk: Color
         let paper: Color
         let card: Color
         let ink: Color
@@ -40,6 +77,14 @@ struct PanelTheme: Identifiable {
         let answers: Color
         let attention: Color
         let laneInk: Color
+    }
+
+    func framed(for pet: Pet) -> Self {
+        guard let frame = PetFrame.find(theme: id, pet: pet.id) else { return self }
+        var panel = self
+        panel.colors.desk = frame.desk
+        panel.frame = frame
+        return panel
     }
 
     func color(_ lane: Lane) -> Color {

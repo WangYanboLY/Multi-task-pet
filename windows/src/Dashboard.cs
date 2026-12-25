@@ -113,7 +113,7 @@ sealed class Dashboard : UserControl
     /// <summary>Puts the whole panel in the current theme.</summary>
     public void Dress()
     {
-        kit = new Kit(store.Look.Theme);
+        kit = new Kit(store.Look.PanelTheme);
         foreach (var part in new FrameworkElement[] { title, lanes, tabs, page, found, message, confetti }) (part.Parent as Panel)?.Children.Remove(part);
         search = new TextBox { Text = search.Text };
         search.TextChanged += (_, _) => Fill();

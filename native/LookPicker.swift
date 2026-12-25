@@ -14,7 +14,7 @@ struct LookPicker: View {
     @ObservedObject var look: PetLook
     let onQuit: () -> Void
 
-    private var theme: PanelTheme { look.theme }
+    private var theme: PanelTheme { look.panelTheme }
 
     var body: some View {
         PanelWindow(theme: theme) {

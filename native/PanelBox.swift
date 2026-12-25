@@ -1,5 +1,10 @@
 import SwiftUI
 
+// Center the decoration between the title and the actions on the narrower dashboard.
+private func trimCenter(_ width: CGFloat) -> CGFloat {
+    width * (width < 460 ? 0.585 : 0.56)
+}
+
 /// One outline for the window clip, its border and the controls inside.
 struct PanelBox: InsettableShape {
     enum Role { case window, card, control, blob }
@@ -7,10 +12,12 @@ struct PanelBox: InsettableShape {
     let style: PanelTheme.Style
     let role: Role
     private let isNai: Bool
+    private let motif: String?
     private var inset: CGFloat = 0
 
-    init(_ style: PanelTheme.Style, _ role: Role = .card, isNai: Bool = false) {
+    init(_ style: PanelTheme.Style, _ role: Role = .card, isNai: Bool = false, motif: String? = nil) {
         self.isNai = isNai
+        self.motif = motif
         self.style = style
         self.role = role
     }
@@ -33,7 +40,7 @@ struct PanelBox: InsettableShape {
         case .ink:
             let hand: (radius: CGFloat, sway: CGFloat, turns: (Double, Double))
             switch role {
-            case .window: return Self.catWindow(rect)
+            case .window: return Self.lineWindow(rect, motif: motif ?? "cat")
             case .card: hand = (17, 1.1, (3, 8))
             case .control: hand = (13, 0.7, (3, 8))
             case .blob: hand = (60, 4, (2, 5))
@@ -103,19 +110,34 @@ struct PanelBox: InsettableShape {
     }
 
     /// The ears follow the same contour as the lid, including the inner stroke.
-    private static func catWindow(_ r: CGRect) -> Path {
+    private static func lineWindow(_ r: CGRect, motif: String) -> Path {
         let x = r.minX, y = r.minY, w = r.width, h = r.height
         guard w >= 180, h >= 100 else { return Path(roundedRect: r, cornerRadius: 12) }
-        let c = w * 0.56
+        let c = trimCenter(w)
         func p(_ a: CGFloat, _ b: CGFloat) -> CGPoint { CGPoint(x: x + a, y: y + b) }
         return Path { path in
             path.move(to: p(31, 6))
             path.addQuadCurve(to: p(c - 57, 6), control: p(c * 0.43, 4))
-            path.addCurve(to: p(c - 44, 0), control1: p(c - 53, 6), control2: p(c - 52, 0))
-            path.addCurve(to: p(c - 29, 6), control1: p(c - 35, 0), control2: p(c - 33, 6))
-            path.addLine(to: p(c + 29, 6))
-            path.addCurve(to: p(c + 44, 0), control1: p(c + 33, 6), control2: p(c + 35, 0))
-            path.addCurve(to: p(c + 57, 6), control1: p(c + 52, 0), control2: p(c + 53, 6))
+            func crest(_ left: CGFloat, _ mid: CGFloat, _ right: CGFloat, _ rise: CGFloat, _ flat: CGFloat) {
+                path.addLine(to: p(c + left, 6))
+                path.addCurve(to: p(c + mid, 0), control1: p(c + left + rise, 6), control2: p(c + mid - flat, 0))
+                path.addCurve(to: p(c + right, 6), control1: p(c + mid + flat, 0), control2: p(c + right - rise, 6))
+            }
+            func ears(_ outer: CGFloat, _ mid: CGFloat, _ inner: CGFloat) {
+                crest(-outer, -mid, -inner, 5, 7)
+                crest(inner, mid, outer, 5, 7)
+            }
+            switch motif {
+            case "bunny": ears(30, 21, 13)
+            case "dog": ears(51, 37, 22)
+            case "mouse": ears(40, 28, 16)
+            case "bear": ears(47, 35, 23)
+            case "penguin", "duck", "jellyfish": crest(-57, 0, 57, 24, 31)
+            case "lamb":
+                for mid: CGFloat in [-24, 0, 24] { crest(mid - 12, mid, mid + 12, 4, 8) }
+            default: ears(57, 44, 29)
+            }
+            path.addLine(to: p(c + 57, 6))
             path.addQuadCurve(to: p(w - 31, 6), control: p(w * 0.82, 8))
             path.addQuadCurve(to: p(w, 37), control: p(w, 6))
             path.addQuadCurve(to: p(w, h - 36), control: p(w - 3, h * 0.49))
@@ -267,7 +289,7 @@ struct PanelTrim: View {
     var body: some View {
         switch theme.style {
         case .pixel: EmptyView()
-        case .ink: Canvas { context, size in cat(&context, size) }
+        case .ink: Canvas { context, size in linePet(&context, size) }
         case .pencil: Canvas { context, size in sketchbook(&context, size) }
         case .honey:
             Canvas { context, size in
@@ -293,24 +315,165 @@ struct PanelTrim: View {
         }
     }
 
-    private func cat(_ draw: inout GraphicsContext, _ size: CGSize) {
-        draw.translateBy(x: size.width * 0.56, y: 0)
-        let ink = theme.colors.ink
+    private func linePet(_ draw: inout GraphicsContext, _ size: CGSize) {
+        draw.translateBy(x: trimCenter(size.width), y: 0)
+        let motif = theme.frame?.motif ?? "cat"
+        let ink = theme.colors.ink, accent = theme.frame?.accent ?? Color(hex: 0xF6A4A0)
         var strokes = Path()
         for side: CGFloat in [-1, 1] {
             func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: side * x, y: y) }
-            draw.dot(p(43, 5.5), 5, 2.6, Color(hex: 0xF6A4A0))
-            draw.dot(p(10, 19), 1.8, 2.4, ink)
-            draw.dot(p(20, 23), 4, 2, Color(hex: 0xF39898))
-            strokes.move(to: p(0, 22))
-            strokes.addQuadCurve(to: p(5, 23), control: p(2.6, 26))
-            strokes.move(to: p(27, 19))
-            strokes.addLine(to: p(35, 17))
-            strokes.move(to: p(27, 23))
-            strokes.addLine(to: p(34, 25))
+            draw.dot(p(10, 20), 1.8, 2.4, ink)
+            draw.dot(p(20, 24), 4, 2, Color(hex: 0xF39898))
+            switch motif {
+            case "cat": draw.dot(p(43, 5.5), 5, 2.6, accent)
+            case "bunny": draw.dot(p(21, 8.5), 2.8, 6, accent)
+            case "mouse": draw.dot(p(28, 7), 6, 4.5, accent)
+            case "bear": draw.dot(p(35, 6), 5, 3, accent)
+            case "dog", "lamb":
+                var ear = Path()
+                if motif == "dog" {
+                    ear.move(to: p(30, 6))
+                    ear.addQuadCurve(to: p(46, 13), control: p(46, -1))
+                    ear.addQuadCurve(to: p(37, 18), control: p(46, 28))
+                } else {
+                    ear.move(to: p(26, 11))
+                    ear.addQuadCurve(to: p(40, 15), control: p(41, 6))
+                    ear.addQuadCurve(to: p(26, 11), control: p(36, 22))
+                }
+                ear.closeSubpath()
+                draw.fill(ear, with: .color(accent))
+                draw.stroke(ear, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+            case "jellyfish":
+                draw.dot(p(30, 18), 4, 7, accent)
+                var tendrils = Path()
+                for x: CGFloat in [6, 19] {
+                    tendrils.move(to: p(x, 30))
+                    tendrils.addQuadCurve(to: p(x + 5, 34), control: p(x, 36))
+                }
+                draw.stroke(tendrils, with: .color(accent), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            default: break
+            }
+            if motif == "cat" || motif == "mouse" {
+                strokes.move(to: p(27, 20))
+                strokes.addLine(to: p(35, 18))
+                strokes.move(to: p(27, 24))
+                strokes.addLine(to: p(34, 26))
+            }
         }
-        draw.dot(CGPoint(x: 0, y: 21), 1.6, 1.2, ink)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        switch motif {
+        case "duck", "penguin":
+            var tuft = Path()
+            tuft.move(to: p(0, 10))
+            tuft.addQuadCurve(to: p(-9, 8), control: p(-6, 6))
+            tuft.move(to: p(0, 10))
+            tuft.addQuadCurve(to: p(5, 7), control: p(2, 5))
+            draw.stroke(tuft, with: .color(accent), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            var beak = Path()
+            if motif == "duck" {
+                beak.addEllipse(in: CGRect(x: -6, y: 20, width: 12, height: 6))
+            } else {
+                beak.addLines([p(-4, 21), p(4, 21), p(0, 26)])
+                beak.closeSubpath()
+            }
+            draw.fill(beak, with: .color(accent))
+            draw.stroke(beak, with: .color(ink), style: StrokeStyle(lineWidth: 1.25, lineJoin: .round))
+        case "jellyfish":
+            strokes.move(to: p(-4, 23))
+            strokes.addQuadCurve(to: p(4, 23), control: p(0, 28))
+        default:
+            for side: CGFloat in [-1, 1] {
+                strokes.move(to: p(0, 23))
+                strokes.addQuadCurve(to: p(side * 5, 24), control: p(side * 2.6, 27))
+            }
+            switch motif {
+            case "dog", "bear": draw.dot(p(0, 22), 3, 2, ink)
+            case "mouse": draw.dot(p(0, 22), 2.4, 1.7, accent)
+            default: draw.dot(p(0, 22), 1.6, 1.2, ink)
+            }
+        }
         draw.stroke(strokes, with: .color(ink), style: StrokeStyle(lineWidth: 1.65, lineCap: .round))
+    }
+
+    /// Small drawings to the left of the pencil tip, within a 24 × 22 point patch.
+    private func doodle(_ draw: GraphicsContext, frame: PetFrame) {
+        var pen = draw
+        pen.translateBy(x: -21, y: 24)
+        var shape = Path()
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        func dot(_ x: CGFloat, _ y: CGFloat) { pen.dot(p(x, y), 1.1, 1.1, frame.accent) }
+        switch frame.motif {
+        case "cat":
+            shape.addLines([p(-10, -7), p(-4, -3)])
+            shape.addQuadCurve(to: p(4, -3), control: p(0, -4))
+            shape.addLine(to: p(10, -7))
+            shape.addLine(to: p(10, 2))
+            shape.addCurve(to: p(-10, 2), control1: p(10, 11), control2: p(-10, 11))
+            shape.closeSubpath()
+            dot(-4, 2)
+            dot(4, 2)
+        case "shiba":
+            shape.move(to: p(-6, 5))
+            shape.addQuadCurve(to: p(6, 5), control: p(0, -4))
+            shape.addCurve(to: p(-6, 5), control1: p(9, 12), control2: p(-9, 12))
+            for toe in [p(-8, -2), p(0, -6), p(8, -2)] { pen.dot(toe, 2.3, 2.8, frame.accent) }
+        case "penguin":
+            var branch = Path()
+            branch.addLines([p(0, -10), p(0, 10)])
+            for y: CGFloat in [-1, 1] {
+                branch.move(to: p(-3, y * 8))
+                branch.addLine(to: p(0, y * 5))
+                branch.addLine(to: p(3, y * 8))
+            }
+            for i in 0..<3 { shape.addPath(branch, transform: .init(rotationAngle: .pi * CGFloat(i) / 3)) }
+        case "hamster":
+            shape.move(to: p(8, -9))
+            shape.addCurve(to: p(-8, 5), control1: p(10, 10), control2: p(-6, 13))
+            shape.addQuadCurve(to: p(8, -9), control: p(-11, -3))
+            shape.move(to: p(2, -3))
+            shape.addLine(to: p(-4, 4))
+        case "duck":
+            shape.move(to: p(-11, 0))
+            shape.addQuadCurve(to: p(-3, 0), control: p(-6, 3))
+            shape.addCurve(to: p(8, -4), control1: p(-8, -12), control2: p(8, -12))
+            shape.addLine(to: p(12, -2))
+            shape.addLine(to: p(8, 0))
+            shape.addQuadCurve(to: p(0, 9), control: p(8, 9))
+            shape.addQuadCurve(to: p(-11, 0), control: p(-10, 9))
+            dot(4, -4)
+        case "seal":
+            shape.move(to: p(-5, 0))
+            shape.addQuadCurve(to: p(12, 0), control: p(3, -12))
+            shape.addQuadCurve(to: p(-5, 0), control: p(3, 12))
+            shape.addLine(to: p(-11, 5))
+            shape.addLine(to: p(-11, -5))
+            shape.closeSubpath()
+            dot(6, -1)
+        case "redpanda":
+            shape.move(to: p(-11, 6))
+            shape.addCurve(to: p(10, -6), control1: p(4, 10), control2: p(13, 3))
+            shape.addQuadCurve(to: p(0, -4), control: p(7, -13))
+            shape.addQuadCurve(to: p(-11, 0), control: p(-2, 0))
+            shape.closeSubpath()
+            for (a, b) in [(p(3, -7), p(10, -3)), (p(-1, -2), p(6, 4)), (p(-5, 0), p(-3, 7))] {
+                shape.move(to: a)
+                shape.addLine(to: b)
+            }
+        case "hedgehog":
+            shape.addLines([p(-10, 6), p(-12, -1), p(-8, 0), p(-9, -6), p(-4, -4),
+                            p(-2, -9), p(1, -4), p(5, -6), p(6, -1), p(12, 4)])
+            shape.addQuadCurve(to: p(-10, 6), control: p(4, 10))
+            dot(5, 2)
+        case "capybara":
+            shape.addEllipse(in: CGRect(x: -9, y: -5.5, width: 18, height: 15))
+            shape.move(to: p(0, -6))
+            shape.addQuadCurve(to: p(8, -9), control: p(2, -12))
+            shape.addQuadCurve(to: p(0, -6), control: p(6, -5))
+        default: return
+        }
+        shape.move(to: p(12, 7))
+        shape.addQuadCurve(to: p(23, 7), control: p(17, 4))
+        pen.stroke(shape, with: .color(frame.accent), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
     }
 
     private func sketchbook(_ draw: inout GraphicsContext, _ size: CGSize) {
@@ -325,17 +488,22 @@ struct PanelTrim: View {
         draw.fill(fold, with: .color(Color(hex: 0xBDE3D2)))
         draw.stroke(fold, with: .color(mint), style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
 
-        // A single pencil stroke, from the loop to the sharpened tip.
-        draw.translateBy(x: w * 0.56, y: 0)
+        // Keep the same pencil tip and paper fold as the drawing changes.
+        draw.translateBy(x: trimCenter(w), y: 0)
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
-        let coral = Color(hex: 0xEA776E), ink = Color(hex: 0x704F43)
-        var heart = Path()
-        heart.move(to: p(-40, 33))
-        heart.addCurve(to: p(-21, 34), control1: p(-31, 29), control2: p(-28, 39))
-        heart.addCurve(to: p(-17, 18), control1: p(-1, 19), control2: p(-11, 8))
-        heart.addCurve(to: p(-22, 34), control1: p(-28, 7), control2: p(-36, 22))
-        heart.addCurve(to: p(2, 31), control1: p(-14, 41), control2: p(-9, 28))
-        draw.stroke(heart, with: .color(coral), style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+        let ink = Color(hex: 0x704F43)
+        if let frame = theme.frame {
+            doodle(draw, frame: frame)
+        } else {
+            var heart = Path()
+            heart.move(to: p(-40, 33))
+            heart.addCurve(to: p(-21, 34), control1: p(-31, 29), control2: p(-28, 39))
+            heart.addCurve(to: p(-17, 18), control1: p(-1, 19), control2: p(-11, 8))
+            heart.addCurve(to: p(-22, 34), control1: p(-28, 7), control2: p(-36, 22))
+            heart.addCurve(to: p(2, 31), control1: p(-14, 41), control2: p(-9, 28))
+            draw.stroke(heart, with: .color(Color(hex: 0xEA776E)),
+                        style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+        }
         draw.dot(p(-38, 21), 2.2, 2.2, Color(hex: 0xF5BD55))
         draw.dot(p(-1, 15), 1.6, 1.6, .white)
         draw.translateBy(x: 2, y: 31)
@@ -350,8 +518,9 @@ struct PanelTrim: View {
         paint.addLines([p(10, -4.7), p(33, -4.7), p(33, 4.7), p(10, 4.7), p(12, 0)])
         paint.closeSubpath()
         paint.addLines([p(0, 0), p(5, -2.4), p(5, 2.4)])
-        draw.fill(paint, with: .color(Color(hex: 0xFF9383)))
-        draw.fill(Path(roundedRect: CGRect(x: 13, y: -3, width: 17, height: 2), cornerRadius: 1), with: .color(Color(hex: 0xFFD6B8)))
+        draw.fill(paint, with: .color(theme.frame?.accent ?? Color(hex: 0xFF9383)))
+        let shine = theme.frame == nil ? Color(hex: 0xFFD6B8) : Color.white.opacity(0.55)
+        draw.fill(Path(roundedRect: CGRect(x: 13, y: -3, width: 17, height: 2), cornerRadius: 1), with: .color(shine))
         draw.stroke(pencil, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
     }
 

@@ -9,6 +9,7 @@ final class PetLook: ObservableObject {
 
     /// Themes may share pet names, so only both together say which pet it is.
     var key: String { theme.id + "/" + pet.id }
+    var panelTheme: PanelTheme { theme.framed(for: pet) }
 
     private static let themeKey = "theme"
     private static let petsKey = "petByTheme"

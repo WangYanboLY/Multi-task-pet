@@ -378,6 +378,7 @@ static class Tests
                 "the 奶龙 frame and ornament are distinct from a custom picture theme");
             Render(custom, "custom");
         }
+        FrameChoices(folder);
         // Only after the screenshots, exercise the remaining transitions with the private demo tasks.
         store.Look.Choose(store.Look.Themes.Single(theme => theme.Id == "nai"));
         StatusWindows(store, (StatusPet)store.Look.Pet, milliseconds => clock = TimeSpan.FromMilliseconds(milliseconds));
@@ -400,9 +401,101 @@ static class Tests
                 Save(dashboard, scale, folder, $"{key}-answers@{scale * 100}");
                 Save(picker, scale, folder, $"{key}-picker@{scale * 100}");
                 Save(new PetView(store), scale, folder, $"{key}-pet@{scale * 100}");
-                Check(IsTidy(dashboard, theme) && IsTidy(picker, theme), $"{theme.Name} at {scale:0%}: nothing covers a title and nothing is cut off");
+                var panel = store.Look.PanelTheme;
+                Check(IsTidy(dashboard, panel) && IsTidy(picker, panel), $"{theme.Name} at {scale:0%}: nothing covers a title and nothing is cut off");
             }
         }
+    }
+
+    /// <summary>Switch pets through the real picker, keeping the other tests' saved choices intact.</summary>
+    static void FrameChoices(string folder)
+    {
+        var path = Storage.PathOf("look.json");
+        var saved = File.ReadAllBytes(path); // Draw runs exclusively in the isolated demo home.
+        try
+        {
+            var store = new Store();
+            store.Tasks.Reload();
+            var look = store.Look;
+            var panel = new Dashboard(store);
+            look.Changed += panel.Dress;
+            var picker = new LookPicker(look);
+            panel.Show(Lane.Answers);
+            var samples = new HashSet<string>
+            {
+                "pixel-black", "pixel-frog", "pixel-mushroom", "line-cat", "line-bunny", "line-jellyfish",
+                "pencil-cat", "pencil-shiba", "pencil-hedgehog"
+            };
+            var core = look.Themes.Where(theme => theme.Id is "pixel" or "line" or "pencil").ToArray();
+            Check(core.Select(theme => theme.Pets.Count).SequenceEqual(new[] { 24, 9, 9 }),
+                "the shared frames cover all 42 pixel, line and pencil pets");
+            foreach (var theme in core)
+            {
+                var original = theme.Colors with { };
+                var desks = new HashSet<Color>();
+                var accents = new HashSet<Color>();
+                look.Choose(theme);
+                Layout(picker, 1);
+                foreach (var pet in theme.Pets)
+                {
+                    var key = $"{theme.Id}-{pet.Id}";
+                    var button = Parts(picker).OfType<PressButton>().Single(part => part.IsChosenPet != null
+                        && AutomationProperties.GetName(part) == pet.Name);
+                    button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    Layout(panel, 1);
+                    Layout(picker, 1);
+                    var current = look.PanelTheme;
+                    var frame = current.Frame;
+                    Check(look.Theme == theme && look.Pet == pet && frame != null && frame == pet.Frame
+                        && frame.Desk == current.Colors.Desk && frame.Accent.A == 255 && frame.Desk.A == 255
+                        && (theme.IsPixel ? IsStamp(frame.Glyph) : frame.Motif == pet.Id)
+                        && HasDesk(panel, frame.Desk) && HasDesk(picker, frame.Desk),
+                        $"{key} selects its own frame and colors in both windows");
+                    if (frame != null) { desks.Add(frame.Desk); accents.Add(frame.Accent); }
+                    var badges = Parts(panel).OfType<BadgeArt>().ToList();
+                    Check(theme.Frame == null && theme.Colors == original && current.Colors.LaneInk == original.LaneInk
+                        && Lanes.All.All(lane => current.Of(lane) == theme.Of(lane))
+                        && badges.Count == 3 && badges.All(badge => badge.RenderSize == new Size(24, 24))
+                        && panel.RenderSize == Dashboard.PanelSize && picker.RenderSize == new Size(536, 432)
+                        && IsTidy(panel, current) && IsTidy(picker, current),
+                        $"{key} keeps the lane colors, badge sizes, window dimensions and title clearance");
+                    if (!samples.Remove(key)) continue;
+                    Save(panel, 1, folder, $"frames-{key}-panel");
+                    Save(picker, 1, folder, $"frames-{key}-picker");
+                }
+                Check(desks.Count > 1 && accents.Count > 1, $"{theme.Name} changes both paper and accent across pets");
+            }
+            Check(samples.Count == 0, "all sample frames were drawn");
+            foreach (var theme in look.Themes.Where(theme => theme.Id == "nai" || theme.Id.StartsWith("pictures/", StringComparison.Ordinal)))
+            {
+                look.Choose(theme);
+                Check(look.PanelTheme == theme && theme.Pets.All(pet => theme.For(pet) == theme && pet.Frame == null),
+                    $"{theme.Name} keeps its original frame even when a pet ID is shared");
+            }
+            FrameShapes(core.Single(theme => theme.Id == "line"));
+        }
+        finally { File.WriteAllBytes(path, saved); }
+
+        static bool IsStamp(string[]? rows) => rows is { Length: 9 }
+            && rows.All(row => row.Length == 9 && row.All(c => c is '#' or '+' or '.')) && rows.Any(row => row.Contains('#'));
+        static bool HasDesk(FrameworkElement view, Color expected) =>
+            Parts(view).OfType<WindowFrame>().Single().Children.OfType<System.Windows.Controls.Border>()
+                .Any(border => border.Background is SolidColorBrush brush && brush.Color == expected);
+    }
+
+    static void FrameShapes(Theme line)
+    {
+        var panel = new Rect(0, 0, 404, 552);
+        bool AtTop(string id, double offset = 0)
+        {
+            var selected = line.For(line.Pets.Single(pet => pet.Id == id));
+            var ornament = Shapes.Ornament(selected, panel);
+            return Shapes.Window(selected, panel).FillContains(new Point(ornament.Left + ornament.Width / 2 + offset, 2));
+        }
+        Check(new[] { "penguin", "duck", "jellyfish" }.All(id => AtTop(id))
+            && new[] { "dog", "cat", "bunny", "bear", "mouse" }.All(id => !AtTop(id)),
+            "rounded heads and pairs of ears have different outlines");
+        Check(AtTop("bunny", 21) && !AtTop("cat", 21), "rabbit ears and cat ears have different spacing");
     }
 
     /// <summary>Exercise real WPF visibility changes without activating a window or changing Windows preferences.</summary>
@@ -498,7 +591,7 @@ static class Tests
             foreach (var part in Parts(VisualTreeHelper.GetChild(root, index))) yield return part;
     }
 
-    static void Save(FrameworkElement view, double scale, string folder, string name)
+    static void Layout(FrameworkElement view, double scale)
     {
         VisualTreeHelper.SetRootDpi(view, new DpiScale(scale, scale));
         view.InvalidateMeasure();
@@ -506,6 +599,11 @@ static class Tests
         view.Arrange(new Rect(view.DesiredSize));
         view.UpdateLayout();
         view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    static void Save(FrameworkElement view, double scale, string folder, string name)
+    {
+        Layout(view, scale);
         var picture = new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth * scale), (int)Math.Ceiling(view.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         picture.Render(view);
         var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };

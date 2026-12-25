@@ -13,10 +13,12 @@ namespace AgentPet;
 /// <summary>How a theme draws its boxes, buttons and text.</summary>
 enum Shape { Pixel, Ink, Pencil, Honey, Jade, Tech }
 
-sealed class Palette
+sealed record Palette
 {
     public Color Desk, Paper, Card, Ink, Muted, Running, Answers, Attention, LaneInk;
 }
+
+sealed record PetFrame(Color Desk, Color Accent, string Motif, string[]? Glyph);
 
 /// <summary>A drawing style for the panel together with the pets that belong to it.</summary>
 sealed class Theme
@@ -25,6 +27,18 @@ sealed class Theme
     public Shape Shape;
     public Palette Colors = new();
     public IReadOnlyList<Pet> Pets = [];
+
+    public PetFrame? Frame { get; private set; }
+
+    /// <summary>Both windows get the same frame without recoloring the shared theme or its task lanes.</summary>
+    public Theme For(Pet pet)
+    {
+        if (pet.Frame is not { } frame || !Pets.Contains(pet)) return this;
+        var panel = (Theme)MemberwiseClone();
+        panel.Frame = frame;
+        panel.Colors = Colors with { Desk = frame.Desk };
+        return panel;
+    }
 
     public bool IsPixel => Shape == Shape.Pixel;
 
@@ -38,6 +52,7 @@ sealed class Theme
 
 abstract class Pet
 {
+    public PetFrame? Frame;
     public string Id = "", Name = "";
 }
 
@@ -197,6 +212,30 @@ sealed class PicturePet : Pet
 static class Themes
 {
     [DataContract]
+    sealed class Frames
+    {
+        [DataMember(Name = "frames")] public List<FrameEntry> Entries = [];
+        [DataMember(Name = "glyphs")] public List<Glyph> Glyphs = [];
+    }
+
+    [DataContract]
+    sealed class FrameEntry
+    {
+        [DataMember(Name = "theme")] public string Theme = "";
+        [DataMember(Name = "pet")] public string Pet = "";
+        [DataMember(Name = "motif")] public string Motif = "";
+        [DataMember(Name = "desk")] public string Desk = "";
+        [DataMember(Name = "accent")] public string Accent = "";
+    }
+
+    [DataContract]
+    sealed class Glyph
+    {
+        [DataMember(Name = "id")] public string Id = "";
+        [DataMember(Name = "rows")] public string[] Rows = [];
+    }
+
+    [DataContract]
     sealed class File
     {
         [DataMember(Name = "customColors")] public Dictionary<string, string>? CustomColors;
@@ -250,7 +289,24 @@ static class Themes
     {
         var skins = Storage.Read<File>(Path.Combine(folder, "skins.json"));
         customColors = skins?.CustomColors is { } colors ? Colors(colors) : null;
-        return Read(folder, Storage.Read<File>(Path.Combine(folder, "pixel.json"))).Concat(Read(folder, skins));
+        var themes = Read(folder, Storage.Read<File>(Path.Combine(folder, "pixel.json"))).Concat(Read(folder, skins)).ToList();
+        try
+        {
+            var frames = Storage.Read<Frames>(Path.Combine(folder, "frames.json"));
+            foreach (var entry in frames?.Entries ?? [])
+            {
+                if (entry == null || entry.Theme is not ("pixel" or "line" or "pencil") || string.IsNullOrEmpty(entry.Motif)) continue;
+                var pet = themes.FirstOrDefault(t => t.Id == entry.Theme)?.Pets.FirstOrDefault(p => p.Id == entry.Pet);
+                if (pet == null || !Hex(entry.Desk) || !Hex(entry.Accent)) continue;
+                var glyph = entry.Theme == "pixel" ? frames?.Glyphs?.FirstOrDefault(g => g?.Id == entry.Motif)?.Rows : null;
+                if (entry.Theme == "pixel" && (glyph == null || glyph.Length != 9 || glyph.Any(row => row?.Length != 9))) continue;
+                pet.Frame = new PetFrame(Parse(entry.Desk), Parse(entry.Accent), entry.Motif, glyph);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SerializationException) { }
+        return themes;
+
+        static bool Hex(string? value) => value is { Length: 7 } && value[0] == '#' && value.Skip(1).All(Uri.IsHexDigit);
     }
 
     static IEnumerable<Theme> Read(string root, File? file)
@@ -371,6 +427,7 @@ sealed class Look
     public List<Theme> Themes { get; private set; }
     public Theme Theme { get; private set; }
     public Pet Pet { get; private set; }
+    public Theme PanelTheme => Theme.For(Pet);
 
     public void Choose(Theme theme)
     {

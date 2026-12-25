@@ -37,8 +37,8 @@ struct DashboardView: View {
     @State private var showResolved = false
     @State private var burst: PanelBurst?
 
-    private var theme: PanelTheme { look.theme }
-    private var colors: PanelTheme.Colors { look.theme.colors }
+    private var theme: PanelTheme { look.panelTheme }
+    private var colors: PanelTheme.Colors { theme.colors }
 
     var body: some View {
         let overview = Overview(store: store, inbox: inbox, resolutions: resolutions)

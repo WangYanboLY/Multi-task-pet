@@ -272,7 +272,8 @@ struct PanelWindow<Content: View>: View {
                         PixelBox(steps: 4).fill(theme.colors.ink)
                     }
             } else {
-                let box = PanelBox(theme.style, .window, isNai: theme.id == "nai"), outline = theme.outline(.window)
+                let box = PanelBox(theme.style, .window, isNai: theme.id == "nai", motif: theme.frame?.motif)
+                let outline = theme.outline(.window)
                 content
                     .background(theme.colors.desk)
                     .clipShape(box)
@@ -299,6 +300,20 @@ struct PanelTitleBar: View {
                 marks.addRect(CGRect(x: 0, y: y, width: size.width, height: 2))
             }
             context.fill(marks, with: .color(theme.colors.ink))
+            guard let frame = theme.frame, let rows = frame.glyph else { return }
+            // The dashboard's bitmap title extends to x=245; keep the stamp beyond it.
+            let x = max(270, (size.width * 0.56).rounded()), y = (size.height / 2).rounded()
+            let gap = CGRect(x: x - 16, y: 0, width: 32, height: size.height)
+            context.fill(Path(gap), with: .color(frame.desk))
+            let pixel = FillStyle(antialiased: false)
+            for (row, line) in rows.enumerated() {
+                for (column, mark) in line.enumerated() where mark == "#" || mark == "+" {
+                    let cell = CGRect(x: x - 9 + CGFloat(2 * column), y: y - 9 + CGFloat(2 * row),
+                                      width: 2, height: 2)
+                    context.fill(Path(cell), with: .color(mark == "#" ? theme.colors.ink : frame.accent),
+                                 style: pixel)
+                }
+            }
         }
         .background(theme.colors.desk)
     }

@@ -434,6 +434,16 @@ sealed class TitleStripes(Theme theme) : FrameworkElement
         var dpi = Paint.Dpi(this);
         for (var y = 10; y < ActualHeight - 10; y += 4)
             dc.DrawRectangle(Paint.Brush(theme.Colors.Ink), null, new Rect(0, Paint.Snap(y, dpi), ActualWidth, Paint.Snap(2, dpi)));
+        if (theme.Frame is not { Glyph: { } rows } frame) return;
+        var spot = Shapes.Ornament(theme, new Rect(RenderSize));
+        dc.DrawRectangle(Paint.Brush(theme.Colors.Desk), null, new Rect(Paint.Snap(spot.Left, dpi), 0, spot.Width, ActualHeight));
+        double X(int i) => Paint.Snap(spot.Left + 7 + 2 * i, dpi);
+        double Y(int i) => Paint.Snap((ActualHeight - 18) / 2 + 2 * i, dpi);
+        for (var y = 0; y < rows.Length; y++)
+            for (var x = 0; x < rows[y].Length; x++)
+                if (rows[y][x] is '#' or '+')
+                    dc.DrawRectangle(Paint.Brush(rows[y][x] == '#' ? theme.Colors.Ink : frame.Accent), null,
+                        new Rect(new Point(X(x), Y(y)), new Point(X(x + 1), Y(y + 1))));
     }
 }
 

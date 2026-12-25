@@ -115,9 +115,9 @@ static class Shapes
 
     // Local picture collections also use Honey. Only the bundled nai theme has the domed window.
     public static Geometry Window(Theme theme, Rect whole, double inset = 0) =>
-        theme.Id == "nai" ? Dome(Paint.Inset(whole, inset)) : Outline(theme.Shape, Role.Window, whole, inset);
+        theme.Id == "nai" ? Dome(Paint.Inset(whole, inset)) : Outline(theme.Shape, Role.Window, whole, inset, theme.Frame?.Motif);
 
-    public static Geometry Outline(Shape shape, Role role, Rect whole, double inset = 0)
+    public static Geometry Outline(Shape shape, Role role, Rect whole, double inset = 0, string? motif = null)
     {
         var rect = Paint.Inset(whole, inset);
         if (rect.Width <= 0 || rect.Height <= 0) return Geometry.Empty;
@@ -127,7 +127,7 @@ static class Shapes
         {
             Shape.Ink => role switch
             {
-                Role.Window => rect.Width >= 180 && rect.Height >= 100 ? Ears(rect) : Rounded(rect, Size(12, 0, 0)),
+                Role.Window => rect.Width >= 180 && rect.Height >= 100 ? Ears(rect, motif) : Rounded(rect, Size(12, 0, 0)),
                 Role.Control => HandDrawn(whole, 13, 0.7, 3, 8, inset),
                 Role.Blob => HandDrawn(whole, 60, 4, 2, 5, inset),
                 _ => HandDrawn(whole, 17, 1.1, 3, 8, inset)
@@ -146,18 +146,40 @@ static class Shapes
 
     static Geometry Rounded(Rect rect, double radius) => new RectangleGeometry(rect, radius, radius);
 
-    /// <summary>Both ears rise out of the same continuous line as the frame.</summary>
-    static Geometry Ears(Rect rect) => Paint.Path(pen =>
+    // Center the decoration between the title and the actions on the narrower dashboard.
+    static double TrimCenter(double width) => width * (width < 460 ? 0.585 : 0.56);
+
+    /// <summary>Ears, a rounded crown or wool rise out of the same continuous line as the frame.</summary>
+    static Geometry Ears(Rect rect, string? motif) => Paint.Path(pen =>
     {
-        double w = rect.Width, h = rect.Height, c = w * 0.56;
+        double w = rect.Width, h = rect.Height, c = TrimCenter(w);
         Point At(double x, double y) => new(rect.Left + x, rect.Top + y);
         pen.BeginFigure(At(31, 6), true, true);
         pen.QuadraticBezierTo(At(c * 0.43, 4), At(c - 57, 6), true, true);
-        pen.BezierTo(At(c - 53, 6), At(c - 52, 0), At(c - 44, 0), true, true);
-        pen.BezierTo(At(c - 35, 0), At(c - 33, 6), At(c - 29, 6), true, true);
-        pen.LineTo(At(c + 29, 6), true, true);
-        pen.BezierTo(At(c + 33, 6), At(c + 35, 0), At(c + 44, 0), true, true);
-        pen.BezierTo(At(c + 52, 0), At(c + 53, 6), At(c + 57, 6), true, true);
+        void Crest(int left, int mid, int right, int rise, int flat)
+        {
+            pen.LineTo(At(c + left, 6), true, true);
+            pen.BezierTo(At(c + left + rise, 6), At(c + mid - flat, 0), At(c + mid, 0), true, true);
+            pen.BezierTo(At(c + mid + flat, 0), At(c + right - rise, 6), At(c + right, 6), true, true);
+        }
+        void Pair(int outer, int mid, int inner)
+        {
+            Crest(-outer, -mid, -inner, 5, 7);
+            Crest(inner, mid, outer, 5, 7);
+        }
+        switch (motif)
+        {
+            case "dog": Pair(51, 37, 22); break;
+            case "bunny": Pair(30, 21, 13); break;
+            case "bear": Pair(47, 35, 23); break;
+            case "mouse": Pair(40, 28, 16); break;
+            case "penguin" or "duck" or "jellyfish": Crest(-57, 0, 57, 24, 31); break;
+            case "lamb":
+                for (var mid = -24; mid <= 24; mid += 24) Crest(mid - 12, mid, mid + 12, 4, 8);
+                break;
+            default: Pair(57, 44, 29); break;
+        }
+        pen.LineTo(At(c + 57, 6), true, true);
         pen.QuadraticBezierTo(At(w * 0.82, 8), At(w - 31, 6), true, true);
         pen.QuadraticBezierTo(At(w, 6), At(w, 37), true, true);
         pen.QuadraticBezierTo(At(w - 3, h * 0.49), At(w, h - 36), true, true);
@@ -323,8 +345,10 @@ static class Shapes
     /// <summary>The part of the trim in the title row. The ears and awning lie above the lettering.</summary>
     public static Rect Ornament(Theme theme, Rect window) => theme.Shape switch
     {
-        Shape.Ink => new Rect(window.Left + window.Width * 0.56 - 36, window.Top + 15, 72, 12),
-        Shape.Pencil => new Rect(window.Left + window.Width * 0.56 - 42, window.Top + 5, 84, 37),
+        // Leave the full-width pixel title clear in the narrower task panel.
+        Shape.Pixel => new Rect(window.Left + Math.Max(270, Math.Round(window.Width * 0.56)) - 16, window.Top + 14, 32, 18),
+        Shape.Ink => new Rect(window.Left + TrimCenter(window.Width) - 47, window.Top + 3, 94, 34),
+        Shape.Pencil => new Rect(window.Left + TrimCenter(window.Width) - 42, window.Top + 5, 84, 37),
         Shape.Honey when theme.Id == "nai" => new Rect(window.Left + window.Width * 0.56 - 42, window.Top + 5, 84, 37),
         Shape.Honey => new Rect(window.Left + window.Width * 0.56 - 21, window.Top + 10, 42, 30),
         Shape.Jade => new Rect(window.Left + window.Width / 2 - 25, window.Top + 5, 50, 21),
@@ -339,10 +363,10 @@ static class Shapes
         switch (theme.Shape)
         {
             case Shape.Ink:
-                Face(dc, theme.Colors.Ink, new(ornament.Left + ornament.Width / 2, top));
+                Face(dc, theme, new(ornament.Left + ornament.Width / 2, top));
                 break;
             case Shape.Pencil:
-                Pencil(dc, window, new(ornament.Left + ornament.Width / 2, top));
+                Pencil(dc, theme.Frame, window, new(ornament.Left + ornament.Width / 2, top));
                 break;
             case Shape.Honey when theme.Id == "nai":
                 Peek(dc, theme, window, new(ornament.Left + ornament.Width / 2, top));
@@ -374,28 +398,110 @@ static class Shapes
         }
     }
 
-    static void Face(DrawingContext dc, Color ink, Point center)
+    static void Face(DrawingContext dc, Theme theme, Point center)
     {
-        var line = Paint.Pen(ink, 1.65);
-        var dark = Paint.Brush(ink);
+        var motif = theme.Frame?.Motif ?? "cat";
+        var line = Paint.Pen(theme.Colors.Ink, 1.65);
+        var dark = Paint.Brush(theme.Colors.Ink);
+        var accent = Paint.Brush(theme.Frame?.Accent ?? Paint.Hex(0xF6A4A0));
+        dc.PushTransform(new TranslateTransform(center.X, center.Y));
         foreach (var side in new[] { -1, 1 })
         {
-            Point At(double x, double y) => new(center.X + side * x, center.Y + y);
-            dc.DrawEllipse(Paint.Brush(Paint.Hex(0xF6A4A0)), null, At(43, 5.5), 5, 2.6);
-            dc.DrawEllipse(dark, null, At(10, 19), 1.8, 2.4);
-            dc.DrawEllipse(Paint.Brush(Paint.Hex(0xF39898)), null, At(20, 23), 4, 2);
-            dc.DrawLine(line, At(27, 19), At(35, 17));
-            dc.DrawLine(line, At(27, 23), At(34, 25));
-            dc.DrawGeometry(null, line, Paint.Path(pen =>
+            dc.PushTransform(new ScaleTransform(side, 1));
+            dc.DrawEllipse(dark, null, new(10, 20), 1.8, 2.4);
+            dc.DrawEllipse(Paint.Brush(Paint.Hex(0xF39898)), null, new(20, 24), 4, 2);
+            switch (motif)
             {
-                pen.BeginFigure(At(0, 22), false, false);
-                pen.QuadraticBezierTo(At(2.6, 26), At(5, 23), true, true);
-            }));
+                case "dog":
+                    dc.DrawGeometry(accent, Paint.Pen(dark, 1.5), Geometry.Parse("M30,6 Q46,-1 46,13 Q46,28 37,18 Z"));
+                    break;
+                case "mouse": dc.DrawEllipse(accent, null, new(28, 7), 6, 4.5); break;
+                case "bear": dc.DrawEllipse(accent, null, new(35, 6), 5, 3); break;
+                case "bunny": dc.DrawEllipse(accent, null, new(21, 8.5), 2.8, 6); break;
+                case "cat": dc.DrawEllipse(accent, null, new(43, 5.5), 5, 2.6); break;
+                case "lamb":
+                    dc.DrawGeometry(accent, Paint.Pen(dark, 1.5), Geometry.Parse("M26,11 Q41,6 40,15 Q36,22 26,11 Z"));
+                    break;
+                case "jellyfish":
+                    dc.DrawEllipse(accent, null, new(30, 18), 4, 7);
+                    dc.DrawGeometry(null, Paint.Pen(accent, 2.5), Geometry.Parse("M6,30 Q6,36 11,34 M19,30 Q19,36 24,34"));
+                    break;
+            }
+            if (motif is "cat" or "mouse") dc.DrawGeometry(null, line, Geometry.Parse("M27,20 L35,18 M27,24 L34,26"));
+            dc.Pop();
         }
-        dc.DrawEllipse(dark, null, new(center.X, center.Y + 21), 1.6, 1.2);
+        if (motif is "duck" or "penguin")
+        {
+            dc.DrawGeometry(null, Paint.Pen(accent, 2), Geometry.Parse("M0,10 Q-6,6 -9,8 M0,10 Q2,5 5,7"));
+            var beak = Paint.Pen(dark, 1.25);
+            if (motif == "duck") dc.DrawEllipse(accent, beak, new(0, 23), 6, 3);
+            else dc.DrawGeometry(accent, beak, Geometry.Parse("M-4,21 L4,21 0,26 Z"));
+        }
+        else if (motif == "jellyfish") dc.DrawGeometry(null, line, Geometry.Parse("M-4,23 Q0,28 4,23"));
+        else
+        {
+            if (motif is "dog" or "bear") dc.DrawEllipse(dark, null, new(0, 22), 3, 2);
+            else if (motif == "mouse") dc.DrawEllipse(accent, null, new(0, 22), 2.4, 1.7);
+            else dc.DrawEllipse(dark, null, new(0, 22), 1.6, 1.2);
+            dc.DrawGeometry(null, line, Geometry.Parse("M-5,24 Q-2.6,27 0,23 Q2.6,27 5,24"));
+        }
+        dc.Pop();
     }
 
-    static void Pencil(DrawingContext dc, Rect window, Point center)
+    static void Doodle(DrawingContext dc, PetFrame frame)
+    {
+        var fill = Paint.Brush(frame.Accent);
+        var line = Paint.Pen(fill, 2);
+        void Mark(string path) => dc.DrawGeometry(null, line, Geometry.Parse(path));
+        void Dot(double x, double y, double rx = 1.1, double ry = 1.1) => dc.DrawEllipse(fill, null, new(x, y), rx, ry);
+        Mark("M-9,31 Q-4,28 2,31");
+        dc.PushTransform(new TranslateTransform(-21, 24));
+        switch (frame.Motif)
+        {
+            case "cat":
+                Mark("M-10,-7 L-4,-3 Q0,-4 4,-3 L10,-7 10,2 C10,11 -10,11 -10,2 Z");
+                Dot(-4, 2);
+                Dot(4, 2);
+                break;
+            case "shiba":
+                Mark("M-6,5 Q0,-4 6,5 C9,12 -9,12 -6,5 Z");
+                Dot(-8, -2, 2.3, 2.8);
+                Dot(0, -6, 2.3, 2.8);
+                Dot(8, -2, 2.3, 2.8);
+                break;
+            case "penguin":
+                for (var angle = 0; angle < 180; angle += 60)
+                {
+                    dc.PushTransform(new RotateTransform(angle));
+                    Mark("M0,-10 L0,10 M-3,-8 L0,-5 3,-8 M-3,8 L0,5 3,8");
+                    dc.Pop();
+                }
+                break;
+            case "hamster": Mark("M8,-9 C10,10 -6,13 -8,5 Q-11,-3 8,-9 Z M2,-3 L-4,4"); break;
+            case "duck":
+                Mark("M-11,0 Q-6,3 -3,0 C-8,-12 8,-12 8,-4 L12,-2 8,0 Q8,9 0,9 Q-10,9 -11,0 Z");
+                Dot(4, -4);
+                break;
+            case "seal":
+                Mark("M-5,0 Q3,-12 12,0 Q3,12 -5,0 L-11,5 -11,-5 Z");
+                Dot(6, -1);
+                break;
+            case "redpanda":
+                Mark("M-11,6 C4,10 13,3 10,-6 Q7,-13 0,-4 Q-2,0 -11,0 Z M3,-7 L10,-3 M-1,-2 L6,4 M-5,0 L-3,7");
+                break;
+            case "hedgehog":
+                Mark("M-10,6 L-12,-1 -8,0 -9,-6 -4,-4 -2,-9 1,-4 5,-6 6,-1 12,4 Q4,10 -10,6 Z");
+                Dot(5, 2);
+                break;
+            case "capybara":
+                dc.DrawEllipse(null, line, new(0, 2), 9, 7.5);
+                Mark("M0,-6 Q2,-12 8,-9 Q6,-5 0,-6 Z");
+                break;
+        }
+        dc.Pop();
+    }
+
+    static void Pencil(DrawingContext dc, PetFrame? frame, Rect window, Point center)
     {
         const double thickness = 0.95;
         var seam = new Pen(Paint.Brush(Mint, 0.42), thickness)
@@ -413,19 +519,20 @@ static class Shapes
         }));
 
         dc.PushTransform(new TranslateTransform(center.X, center.Y));
-        dc.DrawGeometry(null, Paint.Pen(Paint.Hex(0xEA776E), 2.3), Geometry.Parse(
+        if (frame != null) Doodle(dc, frame);
+        else dc.DrawGeometry(null, Paint.Pen(Paint.Hex(0xEA776E), 2.3), Geometry.Parse(
             "M -40,33 C -31,29 -28,39 -21,34 C -1,19 -11,8 -17,18 C -28,7 -36,22 -22,34 C -14,41 -9,28 2,31"));
         dc.DrawEllipse(Paint.Brush(Paint.Hex(0xF5BD55)), null, new(-38, 21), 2.2, 2.2);
         dc.DrawEllipse(Paint.Brush(Colors.White), null, new(-1, 15), 1.6, 1.6);
 
-        // Rotate around the tip, exactly where the heart ends.
+        // Rotate around the tip, exactly where the pencil stroke ends.
         dc.PushTransform(new TranslateTransform(2, 31));
         dc.PushTransform(new RotateTransform(-29));
         var pencil = Geometry.Parse("M 0,0 L 10,-4.7 36,-4.7 Q 42,0 36,4.7 L 10,4.7 Z");
         dc.DrawGeometry(Paint.Brush(Paint.Hex(0xFFDFAB)), null, pencil);
-        dc.DrawGeometry(Paint.Brush(Paint.Hex(0xFF9383)), null, Geometry.Parse(
+        dc.DrawGeometry(Paint.Brush(frame?.Accent ?? Paint.Hex(0xFF9383)), null, Geometry.Parse(
             "M 10,-4.7 L 33,-4.7 33,4.7 10,4.7 12,0 Z M 0,0 L 5,-2.4 5,2.4 Z"));
-        dc.DrawRoundedRectangle(Paint.Brush(Paint.Hex(0xFFD6B8)), null, new Rect(13, -3, 17, 2), 1, 1);
+        dc.DrawRoundedRectangle(frame == null ? Paint.Brush(Paint.Hex(0xFFD6B8)) : Paint.Brush(Colors.White, 0.55), null, new Rect(13, -3, 17, 2), 1, 1);
         dc.DrawGeometry(null, Paint.Pen(Paint.Hex(0x704F43), 1.5), pencil);
         dc.Pop();
         dc.Pop();

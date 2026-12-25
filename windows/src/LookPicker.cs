@@ -27,7 +27,7 @@ sealed class LookPicker : UserControl
 
     void Build()
     {
-        var kit = new Kit(look.Theme);
+        var kit = new Kit(look.PanelTheme);
         var colors = kit.Colors;
         var pets = look.Theme.Pets;
         var name = new Border { Background = Paint.Brush(colors.Desk), Padding = new Thickness(10, 0, 10, 0), Child = kit.Title(look.Pet.Name) };
