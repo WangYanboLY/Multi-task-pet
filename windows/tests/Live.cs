@@ -240,9 +240,7 @@ static class Live
             var left = box.Left;
             foreach (var name in names)
             {
-                var part = Part(name);
-                if (part == null) return false;
-                var cell = part.Current.BoundingRectangle;
+                var cell = BoundsOf(name);
                 if (cell.IsEmpty || cell.Left < left || cell.Right > box.Right || cell.Bottom > box.Bottom
                     || cell.Top > box.Top + box.Height * 0.6 || cell.Bottom < box.Top + box.Height * 0.8) return false;
                 left = (int)cell.Right;
@@ -530,15 +528,27 @@ static class Live
             new PropertyCondition(AutomationElement.NameProperty, name));
     }
 
+    // Reloading a lane may replace its buttons during a UI Automation query.
+    // Resolve the target and its coordinates together, while it is still on screen.
+    static System.Windows.Rect BoundsOf(string name)
+    {
+        try { return Part(name)?.Current.BoundingRectangle ?? System.Windows.Rect.Empty; }
+        catch (ElementNotAvailableException) { return System.Windows.Rect.Empty; }
+    }
+
     static void Press(string name)
     {
-        if (!Wait(() => Part(name) != null, 3))
+        var place = System.Windows.Rect.Empty;
+        if (!Wait(() =>
+        {
+            place = BoundsOf(name);
+            return !place.IsEmpty && place.Width > 0 && place.Height > 0;
+        }, 3))
         {
             Check(false, $"there is something called {name}");
             Picture("missing-" + failures);
             return;
         }
-        var place = Part(name)!.Current.BoundingRectangle;
         Move((int)(place.Left + place.Width / 2), (int)(place.Top + place.Height / 2));
         Click(0x0002, 0x0004);
         Thread.Sleep(350);
