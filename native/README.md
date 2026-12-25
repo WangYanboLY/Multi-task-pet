@@ -39,7 +39,9 @@ open "$HOME/Applications/Agent Pet.app"
 
 构建脚本默认放到本机 `~/Applications`，避免源码位于 iCloud 同步目录时同步附加信息影响签名校验。可用 `AGENT_PET_OUTPUT_BUNDLE` 指定其他输出位置。
 
-构建时，`GenerateIcon.swift` 会为主应用及 GPT、Claude 通知辅助应用分别生成传统的 `AgentPet.icns`。仓库附带的三份 `native/prebuilt/*Assets.car` 由完整 Xcode 环境中的 GitHub Actions 工作流编译。工作流还会把三种配色的现代图标分别保存为 `agent-pet-assets-car`、`agent-pet-gpt-assets-car`、`agent-pet-claude-assets-car` 附件。若把后两份产物放在 `native/prebuilt/GPTAssets.car` 和 `native/prebuilt/ClaudeAssets.car`，构建脚本会验证并额外打包；当前 GPT 和 Claude 提醒已用各自的 `.icns` 图标在通知中心验证显示。主应用的资源也可用 `AGENT_PET_ASSETS_CAR` 指定新产物位置。不要从其他应用复制 `Assets.car`：它必须由本仓库的 `GenerateIcon.swift`、`AppIconContents.json` 和工作流生成。构建脚本把两个辅助应用与主应用安装在同一个目录、分别登记 URL 跳转；它们没有 Dock 图标，首次通知需要各自授权。
+构建时，`GenerateIcon.swift` 会生成传统的 `AgentPet.icns`。仓库附带的 `native/prebuilt/Assets.car` 由 GitHub Actions 使用完整的 Xcode 编译，产物名为 `agent-pet-assets-car`。也可用 `AGENT_PET_ASSETS_CAR` 指定重新编译的文件。图标资源应由本仓库的 `GenerateIcon.swift`、`AppIconContents.json` 和工作流生成。Windows 版也从 `GenerateIcon.swift` 读取像素画和底色。
+
+构建脚本只安装 Agent Pet 这一个应用，并登记它的 `agentpet` 链接。
 
 ## 数据展示
 
@@ -61,7 +63,9 @@ Codex 与 Claude Code 子 agent 不单独进入列表、头顶数字或未读新
 
 勾选“进行中”或“需要处理”里的一条，会把它移到可折叠的“已处理”；取消勾选即可恢复。勾选“新回答”里的一条，表示已经看过，黄色数字随之减少。已处理状态保存在本机 `~/.agent-pet/resolved-tasks.json`，重启后仍有效。之后若观察到明确的状态变化或新的回答完成标记，会自动恢复显示。网页标签的定期观察时间，以及状态因标签过期变成“未知”，都不算新的进展。
 
-桌宠观察到以前未记录的回答完成标记时尝试发送 macOS 本地通知，并将它加入黄色数字。首次建立观察基线时不会产生历史提醒。Codex／ChatGPT 的提醒使用灰蓝色 GPT 图标，Claude／Claude Code 的提醒使用橘色 Claude 图标；两类通知分别由对应辅助应用发送。点通知或从面板成功打开对话后标为已读；没有可打开入口的记录可以勾选标为已读，也可以整栏“全部已读”。桌宠无法可靠得知用户是否已经从其他应用打开并读过回答。
+首次建立任务基线时，桌宠不会为历史回答发通知。之后收到新回答时，黄色数字会增加。`LocalNotifier.swift` 通过主程序发送 macOS 本地通知。标题最多 80 字，包含来源和原因，正文最多 500 字。每批提醒共用一次授权检查，用户在系统设置里调整权限后无需重启桌宠。OTTO 的新回答通知不带系统提示音，桌宠会自己吹唢呐。
+
+点击通知时，主程序按任务 ID 打开对应对话。如果应用正在启动，点击会等到面板就绪后再处理。旧的 `agentpet://task` 链接仍可用。找不到对话或跳转失败时会显示任务面板。只有成功打开对话才会标为已读，也可以手动勾选或使用“全部已读”。桌宠无法可靠判断用户是否已经在其他应用中读过回答。
 
 面板底部的随手想法保存在本机 `~/.agent-pet/thoughts.jsonl`，展开「随手想法」可查看最近 20 条。已读标记保存在应用偏好设置中。`~/.agent-pet` 目录权限为 `0700`，本地状态文件权限为 `0600`。想法不会发送给模型服务。
 

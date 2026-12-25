@@ -1,11 +1,10 @@
-import AppKit
+import Foundation
 import os
 import UserNotifications
 
 private let notificationLogger = Logger(subsystem: "local.agentpet.desktop", category: "notifications")
 
-/// Sends each notification through the small app that carries its source's icon,
-/// or from the main app when that is not possible.
+/// Sends every notification, and opens the conversation of the one that is clicked.
 @MainActor
 final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
     private struct Message {
@@ -20,53 +19,26 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
             let source = SourceStyle.label(task.source, id: task.id), reason = task.reason ?? "有新回答"
             let isShort = reason.count <= 16
             taskID = task.id
-            title = "\(source) · \(isShort ? reason : reason.components(separatedBy: "：")[0])"
-            body = isShort ? task.displayTitle : task.displayTitle + "\n" + reason
+            title = String("\(source) · \(isShort ? reason : reason.components(separatedBy: "：")[0])".prefix(80))
+            body = String((isShort ? task.displayTitle : task.displayTitle + "\n" + reason).prefix(500))
         }
     }
 
     private let center = UNUserNotificationCenter.current()
-    private var isAuthorized: Bool?
     private var pending: [Message] = []
     private var onOpen: ((String) -> Void)?
 
-    /// Call during app startup, before notifications can be delivered.
+    /// Call before the app has finished launching: a click on a notification may be what started it.
     func prepare(onOpen: @escaping (String) -> Void) {
         self.onOpen = onOpen
         center.delegate = self
     }
 
+    /// Asks for permission only when there is something to show. macOS puts the question to the user once and
+    /// answers from System Settings afterwards, so a change made there counts without a restart.
     func notify(_ task: AgentTask, silent: Bool = false) {
-        let message = Message(task, silent: silent)
-        if let url = Self.helperURL(for: message, source: task.source), NSWorkspace.shared.open(url) { return }
-        notificationLogger.notice("Source notification helper unavailable; using main app")
-        deliver(message)
-    }
-
-    /// Called when a helper accepted a message but could not show it.
-    func notifyFromMainApp(_ task: AgentTask, silent: Bool = false) { deliver(Message(task, silent: silent)) }
-
-    private static func helperURL(for message: Message, source: String) -> URL? {
-        guard let category = SourceCategory.allCases.first(where: { $0.includes(source) }) else { return nil }
-        var components = URLComponents()
-        components.scheme = "agentpet-" + category.rawValue
-        components.host = "notify"
-        components.queryItems = [
-            URLQueryItem(name: "taskID", value: message.taskID),
-            URLQueryItem(name: "title", value: String(message.title.prefix(80))),
-            URLQueryItem(name: "body", value: String(message.body.prefix(500)))
-        ]
-        if message.silent { components.queryItems?.append(URLQueryItem(name: "silent", value: "1")) }
-        return components.url
-    }
-
-    /// Asks for permission only when there is something to show.
-    private func deliver(_ message: Message) {
-        if let isAuthorized {
-            if isAuthorized { schedule(message) }
-            return
-        }
-        pending.append(message)
+        guard !task.id.isEmpty, task.id.utf8.count <= 512 else { return }
+        pending.append(Message(task, silent: silent))
         guard pending.count == 1 else { return }
         center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, error in
             if let error {
@@ -74,7 +46,6 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
             }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.isAuthorized = granted
                 if granted { self.pending.forEach(self.schedule) }
                 self.pending.removeAll()
             }
@@ -101,9 +72,15 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
-        if let taskID = response.notification.request.content.userInfo["taskID"] as? String {
-            Task { @MainActor [weak self] in self?.onOpen?(taskID) }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let taskID = response.notification.request.content.userInfo["taskID"] as? String,
+              !taskID.isEmpty, taskID.utf8.count <= 512 else {
+            completionHandler()
+            return
         }
-        completionHandler()
+        Task { @MainActor [weak self] in
+            self?.onOpen?(taskID)
+            completionHandler()
+        }
     }
 }

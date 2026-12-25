@@ -28,7 +28,7 @@ open "$HOME/Applications/Agent Pet.app"
 
 构建完成后脚本会刷新 macOS 的应用登记。若曾从旧版 `native/dist/Agent Pet.app` 启动桌宠，应移走旧包，避免两个相同应用 ID 的版本同时存在，使通知中心可能沿用旧版缺失的图标。
 
-构建时，`native/GenerateIcon.swift` 会生成传统的 `.icns` 图标；应用同时打包由 GitHub macOS 构建生成的 `Assets.car`，供较新的 macOS 使用。构建脚本还会在同一个 `~/Applications` 目录安装 GPT 和 Claude 两个通知辅助应用。三个图标是同一只像素猫，底色不同：应用是紫色，GPT 是绿色，Claude 是橘色；Codex 与 ChatGPT 属于 GPT，Claude 桌面、网页及 Claude Code 属于 Claude。两个辅助应用不显示在 Dock。
+Mac 版只安装 `Agent Pet.app`。从 0.10.17 或更早版本升级后，可以移走同目录下的 `Agent Pet GPT Notifications.app` 和 `Agent Pet Claude Notifications.app`。
 
 桌宠头顶的三个计数圈与面板按钮从左到右一一对应。OTTO 采用黑白配色，有未读时中间的圆圈显示为黑底白字。其他主题用绿色、黄色和红色区分状态。
 
@@ -116,7 +116,9 @@ Claude 桌面版在你切进或切走一条对话时才记下“看过”。正�
 
 勾选“进行中”或“需要处理”里的一条，会把它移到可折叠的“已处理”；取消勾选即可恢复。勾选“新回答”里的一条表示已经看过，也可以整栏“全部已读”。之后状态变化或来了新回答，会自动恢复显示。
 
-来了新的一条时，普通主题的桌宠会跳两下。应用会发送 macOS 本地通知，写明标题和原因；启动时已有的不会补发。GPT 和 Claude 的通知各自需要一次系统授权，授权提示会显示为「Agent Pet · GPT」或「Agent Pet · Claude」。点击通知会打开对应的对话。没收到通知时，运行 `"$HOME/Applications/Agent Pet Claude Notifications.app/Contents/MacOS/SourceNotificationHelper" --authorization`（GPT 同理）可以看到系统是否允许。
+收到新回答时，普通主题的桌宠会跳两下。启动时已有的回答不会补发通知。GPT 和 Claude 共用 Agent Pet 的图标和通知权限。通知标题会标明来源和原因，例如「Claude Code · 在等你批准」。点击通知可打开对应对话。
+
+第一次有提醒时，macOS 可能会询问是否允许 Agent Pet 发送通知。可以在「系统设置 → 通知 → Agent Pet」中调整，也可以运行 `"$HOME/Applications/Agent Pet.app/Contents/MacOS/AgentPet" --authorization` 查看当前权限。
 
 网页对话的“更新时间”是浏览器伴侣最近观察到该标签页的时间，不是最后一条消息的发送时间。
 

@@ -1,6 +1,6 @@
 import AppKit
 
-// Run with: swift native/GenerateIcon.swift /path/to/AgentPet.iconset [main|gpt|claude]
+// Run with: swift native/GenerateIcon.swift /path/to/AgentPet.iconset
 // The pixel cat stands on a 32 x 32 grid, so its pixels stay sharp at every icon size.
 
 private struct Drawing {
@@ -56,12 +56,8 @@ private struct Backdrop {
     let color: UInt32
     let shadow: UInt32
 
-    /// One cat for all three; the color behind it says who is calling.
-    static let named = [
-        "main": Backdrop(color: 0xC8B3F7, shadow: 0x9A82D8),
-        "gpt": Backdrop(color: 0x8FD6C0, shadow: 0x5DAE95),
-        "claude": Backdrop(color: 0xF2A27E, shadow: 0xCB7350)
-    ]
+    /// windows/make_icon.py finds these colors by their name.
+    static let named = ["main": Backdrop(color: 0xC8B3F7, shadow: 0x9A82D8)]
 }
 
 private func color(_ hex: UInt32) -> CGColor {
@@ -88,8 +84,8 @@ private func render(_ size: Int, on backdrop: Backdrop) -> Data {
 }
 
 private let arguments = CommandLine.arguments
-guard (2...3).contains(arguments.count), let backdrop = Backdrop.named[arguments.count == 3 ? arguments[2] : "main"] else {
-    fputs("Usage: GenerateIcon /path/to/AgentPet.iconset [main|gpt|claude]\n", stderr)
+guard arguments.count == 2, let backdrop = Backdrop.named["main"] else {
+    fputs("Usage: GenerateIcon /path/to/AgentPet.iconset\n", stderr)
     exit(2)
 }
 private let folder = URL(fileURLWithPath: arguments[1], isDirectory: true)

@@ -178,8 +178,11 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
     /// What the user has been told about, or nil until the first fresh snapshot.
     private var announced: Set<String>?
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func applicationWillFinishLaunching(_ notification: Notification) {
         notifier.prepare(onOpen: { [weak self] taskID in self?.openFromNotification(taskID) })
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
         if ProcessInfo.processInfo.arguments.contains("--notification-icon-test") {
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, authorizationError in
                 if let authorizationError {
@@ -296,6 +299,8 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
     }
 
     private func openFromNotification(_ taskID: String) {
+        // The click or link that starts the app comes in before its windows are there.
+        guard dashboardWindow != nil else { pendingNotificationTaskIDs.append(taskID); return }
         let task = store.tasks.first { $0.id == taskID }
         if let task, let destination = task.destination, NSWorkspace.shared.open(destination) {
             inbox.markRead([task])
@@ -305,31 +310,17 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
         showDashboard()
     }
 
+    /// Notifications from before 0.10.18 open their conversation through an agentpet://task link.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             guard url.scheme == "agentpet",
                   let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                  components.fragment == nil else { continue }
-            switch components.host {
-            case "task":
-                let queryID = components.queryItems?.first(where: { $0.name == "taskID" })?.value
-                let pathID = components.percentEncodedPath.hasPrefix("/")
-                    ? String(components.percentEncodedPath.dropFirst()).removingPercentEncoding : nil
-                guard let taskID = queryID ?? pathID, !taskID.isEmpty else { continue }
-                if dashboardWindow == nil {
-                    pendingNotificationTaskIDs.append(taskID)
-                } else {
-                    openFromNotification(taskID)
-                }
-            case "notification-failed":
-                let taskID = components.queryItems?.first { $0.name == "taskID" }?.value
-                let silent = components.queryItems?.contains(URLQueryItem(name: "silent", value: "1")) == true
-                if let task = store.tasks.first(where: { $0.id == taskID }) {
-                    notifier.notifyFromMainApp(task, silent: silent)
-                }
-            default:
-                continue
-            }
+                  components.host == "task", components.fragment == nil else { continue }
+            let queryID = components.queryItems?.first(where: { $0.name == "taskID" })?.value
+            let pathID = components.percentEncodedPath.hasPrefix("/")
+                ? String(components.percentEncodedPath.dropFirst()).removingPercentEncoding : nil
+            guard let taskID = queryID ?? pathID, !taskID.isEmpty else { continue }
+            openFromNotification(taskID)
         }
     }
 
@@ -463,6 +454,16 @@ private struct AgentPetApp {
                 let linked = conversations.filter { $0.url != nil }.count
                 print("Claude desktop scan: \(conversations.count) chats, \(running) running, \(linked) linked")
             }
+            return
+        }
+        if ProcessInfo.processInfo.arguments.contains("--authorization") {
+            // Says whether macOS lets the app notify, without asking for it.
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                let names: [UNAuthorizationStatus: String] = [.notDetermined: "not asked yet", .denied: "denied", .authorized: "allowed", .provisional: "provisional"]
+                print(names[settings.authorizationStatus] ?? "unknown")
+                exit(0)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(5))
             return
         }
         let app = NSApplication.shared
