@@ -504,9 +504,9 @@ sealed class Look
         Save();
     }
 
-    public void ResetNaiDefault()
+    public void ResetDefault()
     {
-        if (Theme.Id != "nai" || Pet is not StatusPet { HasExplicitDefault: true } icons) return;
+        if (Pet is not StatusPet { HasExplicitDefault: true } icons) return;
         icons.ResetDefault();
         defaults.Remove(Theme.Id);
         Save();

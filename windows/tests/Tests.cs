@@ -139,6 +139,22 @@ static class Tests
         finally { File.Delete(path); }
     }
 
+    static void ResetFromMenu(LookPicker picker, string theme)
+    {
+        System.Windows.Controls.MenuItem Command()
+        {
+            if (Window.GetWindow(picker) == null) Layout(picker, 1);
+            else picker.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var menu = Parts(picker).OfType<System.Windows.Controls.Primitives.UniformGrid>()
+                .Single(group => group.ContextMenu != null).ContextMenu;
+            return menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(item => Equals(item.Header, "恢复自动切换"));
+        }
+        var reset = Command();
+        Check(reset.IsEnabled, $"{theme} offers a reset after a manual choice");
+        reset.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+        Check(!Command().IsEnabled, $"{theme} disables reset once automatic switching is restored");
+    }
+
     static void SavedDefaults()
     {
         var path = Storage.PathOf("look.json");
@@ -179,16 +195,21 @@ static class Tests
             var reopened = new Look();
             Check(reopened.Theme.Id == "otto" && reopened.Pet is StatusPet { DefaultIcon: TaskIcon.Chestnut },
                 "the OTTO default survives refresh and restart");
+            var reopenedPicker = new LookPicker(reopened);
+            ResetFromMenu(reopenedPicker, "OTTO");
+            var otto = (StatusPet)reopened.Pet;
+            Check(!otto.HasExplicitDefault && otto.Select(7, 0, false) == otto.Quiet
+                && StatusGallery(reopenedPicker, otto, reopened.Themes.Count), "OTTO immediately returns to 说的道理 during work");
+            StatusCases(otto);
+            var afterReset = new Look();
+            Check(afterReset.Theme.Id == "otto" && afterReset.Pet is StatusPet { HasExplicitDefault: false, DefaultIcon: TaskIcon.Quiet }
+                && afterReset.Themes.Single(theme => theme.Id == "nai").Pets.Single() is StatusPet { DefaultIcon: TaskIcon.Answers },
+                "OTTO reset persists without removing the 奶龙 choice");
+            SelectDefault(reopenedPicker, otto, TaskIcon.Chestnut);
             reopened.Choose(reopened.Themes.Single(theme => theme.Id == "nai"));
             Check(reopened.Pet is StatusPet { DefaultIcon: TaskIcon.Answers } saved && saved.Select(7, 0, false) == saved.Answers,
                 "the separate 奶龙 default also survives refresh and restart");
-            var reopenedPicker = new LookPicker(reopened);
-            Layout(reopenedPicker, 1);
-            var menu = Parts(reopenedPicker).OfType<System.Windows.Controls.Primitives.UniformGrid>()
-                .Single(group => group.ContextMenu != null).ContextMenu;
-            var resetCommand = menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(item => Equals(item.Header, "恢复自动切换"));
-            Check(resetCommand.IsEnabled, "the 奶龙 gallery offers a reset after a manual choice");
-            resetCommand.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+            ResetFromMenu(reopenedPicker, "奶龙");
             Check(reopened.Pet is StatusPet { HasExplicitDefault: false } reset && reset.Select(7, 0, false) == reset.Active
                 && reset.Select(0, 0, false) == reset.Quiet, "reset restores automatic typing and the idle egg immediately");
             var automatic = new Look();
@@ -711,6 +732,11 @@ static class Tests
             Show(false);
             Check(!desktop.HasAnimatedProperties && Preview(false), "hidden OTTO previews release their clocks");
             Show(true);
+            SelectDefault(picker, icons, TaskIcon.Chestnut);
+            ResetFromMenu(picker, "OTTO");
+            Poll();
+            Check(!icons.HasExplicitDefault && Shows(TaskIcon.Answers) && sounds.Count == 1 && stops == 0
+                && store.Reaction.Remaining == TimeSpan.FromSeconds(1), "OTTO reset keeps the current cue and its original deadline");
             SelectDefault(picker, icons, TaskIcon.Chestnut);
             look.Refresh();
             now = 2999;

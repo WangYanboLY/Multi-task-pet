@@ -121,10 +121,8 @@ struct LookPicker: View {
         }
         .frame(height: 126)
         .contextMenu {
-            if theme.id == "nai" {
-                Button("恢复自动切换") { look.resetNaiDefault() }
-                    .disabled(look.pet.chosenIcon == nil)
-            }
+            Button("恢复自动切换") { look.resetDefault() }
+                .disabled(look.pet.chosenIcon == nil)
         }
     }
 }

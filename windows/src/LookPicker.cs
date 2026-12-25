@@ -71,12 +71,9 @@ sealed class LookPicker : UserControl
     FrameworkElement StatusGallery(Kit kit, StatusPet icons)
     {
         var row = new UniformGrid { Columns = icons.Choices.Count, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
-        if (kit.Theme.Id == "nai")
-        {
-            var reset = new MenuItem { Header = "恢复自动切换", IsEnabled = icons.HasExplicitDefault };
-            reset.Click += (_, _) => look.ResetNaiDefault();
-            row.ContextMenu = new ContextMenu { Items = { reset } };
-        }
+        var reset = new MenuItem { Header = "恢复自动切换", IsEnabled = icons.HasExplicitDefault };
+        reset.Click += (_, _) => look.ResetDefault();
+        row.ContextMenu = new ContextMenu { Items = { reset } };
         foreach (var state in icons.Choices)
         {
             var name = state switch

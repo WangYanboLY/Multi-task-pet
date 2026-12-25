@@ -50,8 +50,8 @@ final class PetLook: ObservableObject {
         defaults.set(chosen, forKey: Self.defaultsKey)
     }
 
-    func resetNaiDefault() {
-        guard theme.id == "nai" else { return }
+    func resetDefault() {
+        guard case .status = pet.art, pet.chosenIcon != nil else { return }
         pet.chosenIcon = nil
         var chosen = defaults.dictionary(forKey: Self.defaultsKey) ?? [:]
         chosen.removeValue(forKey: theme.id)
