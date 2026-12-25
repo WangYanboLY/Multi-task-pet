@@ -182,7 +182,13 @@ static class Tests
             reopened.Choose(reopened.Themes.Single(theme => theme.Id == "nai"));
             Check(reopened.Pet is StatusPet { DefaultIcon: TaskIcon.Answers } saved && saved.Select(7, 0, false) == saved.Answers,
                 "the separate 奶龙 default also survives refresh and restart");
-            reopened.ResetNaiDefault();
+            var reopenedPicker = new LookPicker(reopened);
+            Layout(reopenedPicker, 1);
+            var menu = Parts(reopenedPicker).OfType<System.Windows.Controls.Primitives.UniformGrid>()
+                .Single(group => group.ContextMenu != null).ContextMenu;
+            var resetCommand = menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(item => Equals(item.Header, "恢复自动切换"));
+            Check(resetCommand.IsEnabled, "the 奶龙 gallery offers a reset after a manual choice");
+            resetCommand.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
             Check(reopened.Pet is StatusPet { HasExplicitDefault: false } reset && reset.Select(7, 0, false) == reset.Active
                 && reset.Select(0, 0, false) == reset.Quiet, "reset restores automatic typing and the idle egg immediately");
             var automatic = new Look();

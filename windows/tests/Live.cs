@@ -171,8 +171,10 @@ static class Live
             // Both status pets have a saved default. Exercise the initial settings first.
             if (key is "nai" or "otto")
             {
+                var gallery = WaitForGallery(key == "otto");
                 chosen = Figure(pet);
-                CheckPreview(Boxes().Last(), key == "otto");
+                CheckPreview(gallery, key == "otto");
+                Check(Boxes().Count == 2 && Boxes().Last().Equals(gallery), $"{theme} stayed open throughout sampling");
             }
             else Press(option.Pets[Math.Min(1, option.Pets.Count - 1)].Name);
             Thread.Sleep(700);
@@ -220,6 +222,38 @@ static class Live
         Console.WriteLine($"     app uses {app.WorkingSet64 >> 20} MB and {app.TotalProcessorTime.TotalSeconds:0.0} s of CPU in {(DateTime.Now - app.StartTime).TotalSeconds:0} s");
         app.Kill();
         Check(collectors.Count == 1 && Wait(() => collectors.All(process => process.HasExited), 8), "the collector ends with the app");
+    }
+
+    // The first click starts GIF decoding and can resize the previous 432-DIP grid.
+    // A fixed delay can leave us measuring the old grid (or even the desktop pet).
+    static Native.Box WaitForGallery(bool otto)
+    {
+        string[] names = otto ? ["说的道理", "吹唢呐", "滚木", "栗子头"]
+                              : ["奶龙敲键盘", "奶龙举双爪", "捧腹奶蛙", "绿眼奶蛋"];
+        Native.Box previous = default;
+        bool Ready()
+        {
+            var boxes = Boxes();
+            if (boxes.Count != 2) return false;
+            var box = boxes.Last();
+            if (Math.Abs(box.Height - box.Width * 260.0 / 536) > 3) return false;
+            var left = box.Left;
+            foreach (var name in names)
+            {
+                var part = Part(name);
+                if (part == null) return false;
+                var cell = part.Current.BoundingRectangle;
+                if (cell.IsEmpty || cell.Left < left || cell.Right > box.Right || cell.Bottom > box.Bottom
+                    || cell.Top > box.Top + box.Height * 0.6 || cell.Bottom < box.Top + box.Height * 0.8) return false;
+                left = (int)cell.Right;
+            }
+            var stable = previous.Equals(box);
+            previous = box;
+            return stable;
+        }
+        // Take the initial desktop sample well before a mistaken 3-second reply could finish.
+        if (!Wait(Ready, 1.5)) throw new InvalidOperationException("The four-picture picker did not settle: " + Foreground());
+        return previous;
     }
 
     /// <summary>Sample the GIFs and OTTO stills twice, separated by more than the short answer reaction.</summary>
@@ -327,8 +361,10 @@ static class Live
         var animated = System.Windows.SystemParameters.ClientAreaAnimation;
         Console.WriteLine($"     Windows animation effects are {(animated ? "on" : "off")}");
         var attention = Baseline(() => Figure(pet));
-        Check(PetName().Contains("新回答 5") && Matches(attention, chosen) && (animated ? attention.Count >= 3 : attention.Count == 1),
-            $"choosing 奶龙 with five old answers shows attention without replaying them, {attention.Count} distinct pictures");
+        var name = PetName();
+        var samePose = Matches(attention, chosen);
+        Check(name.Contains("新回答 5") && samePose && (animated ? attention.Count >= 3 : attention.Count == 1),
+            $"choosing 奶龙 with five old answers shows attention without replaying them, {attention.Count} distinct pictures, initial match {samePose}, {name}");
 
         answer();
         var (seconds, pictures) = Watch(() => Figure(pet), attention, 15);
