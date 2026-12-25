@@ -40,7 +40,7 @@ static class PetArt
         }
     }
 
-    public static FrameworkElement StatusIcon(ImageSource image, double size)
+    public static System.Windows.Controls.Image StatusIcon(ImageSource image, double size)
     {
         var icon = new System.Windows.Controls.Image
         {

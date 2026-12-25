@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Automation;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
@@ -22,6 +24,8 @@ static class Live
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wide, IntPtr extra);
+    [DllImport("user32.dll")] static extern void DisableProcessWindowsGhosting();
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
@@ -132,7 +136,8 @@ static class Live
         Wait(() => Boxes().Count == 1, 5);
 
         // A conversation finishes.
-        Process.Start(new ProcessStartInfo(python, $"\"{demo}\" \"{Storage.UserFolder}\" finish") { UseShellExecute = false })!.WaitForExit();
+        void Answer() => Process.Start(new ProcessStartInfo(python, $"\"{demo}\" \"{Storage.UserFolder}\" finish") { UseShellExecute = false })!.WaitForExit();
+        Answer();
         Check(Wait(() => PetName().Contains("进行中 2，新回答 5"), 12), "a finished conversation moves from green to yellow");
         Thread.Sleep(1200);
         Picture("5-finished");
@@ -154,6 +159,7 @@ static class Live
             var theme = option.Name;
             var key = option.Id;
             var name = option.Pets[Math.Min(1, option.Pets.Count - 1)].Name;
+            using var sheet = option.Id == "nai" ? SheetBehind(pet) : null;
             PointAtPet();
             Thread.Sleep(300);
             Click(0x0008, 0x0010);
@@ -161,6 +167,13 @@ static class Live
             Press(theme);
             // The status tab itself selects the pet. Its three pictures are a read-only preview.
             if (option.Id != "nai") Press(name);
+            else
+            {
+                // A laugh would give way to another picture within these seconds.
+                var chosen = Figure(pet);
+                Thread.Sleep(4000);
+                Check(!Differ(chosen, Figure(pet)), "choosing 奶龙 does not replay the answers that are already unread");
+            }
             Thread.Sleep(700);
             Picture($"6-{key}-picker");
             var shown = Boxes().Last();
@@ -175,6 +188,7 @@ static class Live
             Picture($"6-{key}-panel");
             Move(60, 60);
             Wait(() => Boxes().Count == 1, 5);
+            if (option.Id == "nai") Laughs(pet, Answer, PointAtPet);
         }
 
         // A screen that shrinks. The pet is pushed out of view first, as if that part of the screen had gone.
@@ -205,6 +219,100 @@ static class Live
         app.Kill();
         Check(collectors.Count == 1 && Wait(() => collectors.All(process => process.HasExited), 8), "the collector ends with the app");
     }
+
+    /// <summary>The pet laughs for three seconds at a new answer and at nothing else.</summary>
+    static void Laughs(Native.Box pet, Action answer, Action pointAtPet)
+    {
+        // Only read here. Where Windows has its animation effects off, the still picture stands in for the GIF.
+        var animated = System.Windows.SystemParameters.ClientAreaAnimation;
+        Console.WriteLine($"     Windows animation effects are {(animated ? "on" : "off")}");
+        var standing = Figure(pet);
+        Check(PetName().Contains("新回答 5") && Laugh(pet, standing, 7).Seconds == 0, "the pet stands still while five answers are unread, poll after poll");
+
+        answer();
+        var (seconds, pictures) = Laugh(pet, standing, 15);
+        Check(seconds is > 2.7 and < 3.5, $"a newer answer in the same conversation makes it laugh for {seconds:0.00} s");
+        // The still picture may show for a moment before the first of the eight frames.
+        Check(animated ? pictures is 8 or 9 : pictures == 1, animated ? $"every frame of the GIF is seen, {pictures} pictures" : $"without animation effects one picture stands still, {pictures} seen");
+        Check(PetName().Contains("新回答 5") && !Differ(standing, Figure(pet)), "then the pet at work is back by itself, with five answers still unread");
+        Check(Laugh(pet, standing, 7).Seconds == 0, "and the next polls do not repeat the laugh");
+
+        // Read everything, and wait for one more answer with the panel open on its lane.
+        pointAtPet();
+        Wait(() => Boxes().Count == 2, 5);
+        Press("新回答 5");
+        Press("Claude 4");
+        Press("全部已读");
+        Press("GPT 1");
+        Press("标为已读");
+        Press("Claude 0");
+        Check(Wait(() => Part("新回答 0") != null, 3), "every answer can be read from the panel");
+        var watch = Task.Run(() => Laugh(pet, standing, 20));
+        answer();
+        Check(Wait(() => Part("标为已读") != null, 15), "the next answer appears in the open panel");
+        Picture("8-laugh");
+        Press("标为已读");
+        var cut = watch.Result.Seconds;
+        Check(cut is > 0 and < 2.5 && Part("新回答 0") != null, $"reading it ends the laugh early, after {cut:0.00} s");
+        Check(!Differ(standing, Figure(pet)), "and the pet at work is back again");
+        Picture("8-read");
+        Move(60, 60);
+        Wait(() => Boxes().Count == 1, 5);
+    }
+
+    /// <summary>A plain sheet right behind the pet and in front of everything else, because other windows come and go on this desktop.</summary>
+    static Forms.Form SheetBehind(Native.Box pet)
+    {
+        DisableProcessWindowsGhosting();
+        var sheet = new Forms.Form
+        {
+            FormBorderStyle = Forms.FormBorderStyle.None, StartPosition = Forms.FormStartPosition.Manual, ShowInTaskbar = false,
+            TopMost = true, Enabled = false, BackColor = Color.White, Bounds = new Rectangle(pet.Left, pet.Top, pet.Width, pet.Height)
+        };
+        sheet.Show();
+        // Both are always on top, and the one raised last is in front. This moves nothing and leaves the keyboard alone.
+        SetWindowPos(Windows()[0].Window, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        Forms.Application.DoEvents();
+        Thread.Sleep(500);
+        Check((Figure(pet)[0] & 0xFFFFFF) == 0xFFFFFF, "a plain sheet lies behind the pet");
+        return sheet;
+    }
+
+    /// <summary>
+    /// Waits for anything but the standing pet and says for how many seconds it showed, in how many different pictures.
+    /// Zero when nothing came until the patience was over. One that does not end is cut off after six seconds.
+    /// </summary>
+    static (double Seconds, int Pictures) Laugh(Native.Box pet, int[] standing, double patience)
+    {
+        var clock = Stopwatch.StartNew();
+        for (; !Differ(standing, Figure(pet)); Thread.Sleep(20))
+            if (clock.Elapsed.TotalSeconds > patience) return (0, 0);
+        clock.Restart();
+        var pictures = new List<int[]>();
+        for (; clock.Elapsed.TotalSeconds < 6; Thread.Sleep(20))
+        {
+            var shown = Figure(pet);
+            if (!Differ(standing, shown)) break;
+            if (pictures.All(other => Differ(other, shown))) pictures.Add(shown);
+        }
+        return (clock.Elapsed.TotalSeconds, pictures.Count);
+    }
+
+    /// <summary>What the screen shows of the pet below its circles.</summary>
+    static int[] Figure(Native.Box pet)
+    {
+        var circles = pet.Height * 60 / 158;
+        using var picture = new Bitmap(pet.Width, pet.Height - circles, PixelFormat.Format32bppRgb);
+        using (var canvas = Graphics.FromImage(picture)) canvas.CopyFromScreen(pet.Left, pet.Top + circles, 0, 0, picture.Size);
+        var data = picture.LockBits(new Rectangle(System.Drawing.Point.Empty, picture.Size), ImageLockMode.ReadOnly, picture.PixelFormat);
+        var pixels = new int[data.Stride / 4 * data.Height];
+        Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+        picture.UnlockBits(data);
+        return pixels;
+    }
+
+    /// <summary>Any two pictures of the pet, frames of the GIF included, have at least a seventh of their pixels in another color.</summary>
+    static bool Differ(int[] one, int[] other) => one.Where((pixel, index) => ((pixel ^ other[index]) & 0xF0F0F0) != 0).Count() > one.Length / 50;
 
     /// <summary>The app's visible windows, the pet first.</summary>
     static List<(IntPtr Window, Native.Box Box)> Windows()

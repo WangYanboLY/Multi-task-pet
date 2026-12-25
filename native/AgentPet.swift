@@ -240,6 +240,7 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
         lookMenu = LookMenu(look: look, panel: picker, onQuit: { NSApp.terminate(nil) })
         // The pixel windows draw a hard shadow of their own.
         shadows = look.$theme.receive(on: DispatchQueue.main).sink { [weak self] theme in
+            if theme.id != "nai" { self?.inbox.stopReaction() }
             for window in [self?.dashboardWindow, picker] {
                 window?.hasShadow = theme.style != .pixel
                 window?.invalidateShadow()
@@ -256,6 +257,13 @@ private final class PetAppDelegate: NSObject, NSApplicationDelegate, NSWindowDel
 
     private func handleSnapshot(_ tasks: [AgentTask]) {
         resolutions.reconcile(tasks.map(TaskResolutionObservation.init))
+        // Share the notification startup baseline, independently of notification permission.
+        // This runs last: handing over a notification can take a moment, and the three seconds start here.
+        let isReady = announced != nil
+        defer {
+            inbox.observeAnswers(tasks, resolutions: resolutions, since: launchedAt,
+                                 allowReaction: isReady && look.theme.id == "nai")
+        }
         let waiting = tasks.filter { $0.lane == .answers || $0.lane == .attention }
         let events = Dictionary(waiting.map { ("\($0.id) \($0.revision) \($0.reason ?? "")", $0) }, uniquingKeysWith: { first, _ in first })
         guard let known = announced else {

@@ -91,11 +91,11 @@ sealed class ReadAnswers
         catch (Exception error) when (error is IOException or SerializationException or UnauthorizedAccessException) { }
     }
 
-    public bool Contains(AgentTask task) => task.Lane == Lanes.Key(Lane.Answers) && read.TryGetValue(task.Id, out var answer) && answer == (task.AnswerRevision ?? "");
+    public bool Contains(AgentTask task) => task.Lane == Lanes.Key(Lane.Answers) && read.TryGetValue(task.Id, out var answer) && answer == task.Revision;
 
     public void Add(IEnumerable<AgentTask> tasks)
     {
-        foreach (var task in tasks.Where(task => task.Lane == Lanes.Key(Lane.Answers))) read[task.Id] = task.AnswerRevision ?? "";
+        foreach (var task in tasks.Where(task => task.Lane == Lanes.Key(Lane.Answers))) read[task.Id] = task.Revision;
         Storage.Write(path, read);
     }
 }

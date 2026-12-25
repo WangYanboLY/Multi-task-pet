@@ -19,6 +19,7 @@ sealed class Store
     public readonly Thoughts Thoughts = new();
     public readonly Library Library = new();
     public readonly Look Look = new();
+    public readonly AnswerReaction Reaction = new();
 
     public Overview Overview => new(Tasks.Tasks, Handled, Read);
 
@@ -51,6 +52,7 @@ sealed class Dashboard : UserControl
     Category category = Category.Claude;
     string feedback = "", shown = "";
     Kit kit = null!;
+    Image? statusPortrait;
 
     public Dashboard(Store store)
     {
@@ -66,6 +68,8 @@ sealed class Dashboard : UserControl
     public Action? QuitWanted { get; init; }
     /// <summary>Something here changed what the pet should show.</summary>
     public Action? Changed { get; init; }
+    /// <summary>Reads everything again now, the way the app does every few seconds.</summary>
+    public Action? ReloadWanted { get; init; }
     public Func<string, bool> Launch { get; init; } = _ => false;
 
     Palette Colors => kit.Colors;
@@ -170,11 +174,18 @@ sealed class Dashboard : UserControl
 
     // The top of the panel.
 
+    /// <summary>The answer reaction can end while the user is interacting with a row.</summary>
+    public void RefreshPortrait()
+    {
+        if (statusPortrait != null && store.Look.Pet is StatusPet icons)
+            statusPortrait.Source = icons.Select(store.Overview, store.Reaction.Active);
+    }
+
     FrameworkElement TitleBar(Overview overview)
     {
-        var portrait = store.Look.Pet is StatusPet icons
-            ? PetArt.StatusIcon(icons.Select(overview), 32)
-            : new PetPortrait(store.Look.Pet, 0.36) { IsTight = true };
+        statusPortrait = store.Look.Pet is StatusPet icons
+            ? PetArt.StatusIcon(icons.Select(overview, store.Reaction.Active), 32) : null;
+        FrameworkElement portrait = statusPortrait ?? (FrameworkElement)new PetPortrait(store.Look.Pet, 0.36) { IsTight = true };
         var pet = kit.Plain(portrait, "换皮肤和主题", () => LookWanted?.Invoke());
         pet.ToolTip = "换皮肤和主题";
         var name = new Border
@@ -183,7 +194,7 @@ sealed class Dashboard : UserControl
             Child = Kit.Row(8, pet, kit.Title("Agent Pet"))
         };
         var buttons = Kit.Row(8,
-            kit.IconButton(Icon.Refresh, "立即刷新", 26, () => { store.Tasks.Reload(); store.Library.Reload(); Fill(); Changed?.Invoke(); }),
+            kit.IconButton(Icon.Refresh, "立即刷新", 26, () => { ReloadWanted?.Invoke(); Fill(); }),
             kit.IconButton(Icon.Close, "关闭面板", 26, () => Closed?.Invoke()),
             kit.IconButton(Icon.Power, "退出 Agent Pet", 26, () => QuitWanted?.Invoke()));
         var row = Kit.Columns((name, false), (new Border(), true), (buttons, false));
@@ -322,7 +333,7 @@ sealed class Dashboard : UserControl
 
     FrameworkElement Empty(string text)
     {
-        var pet = store.Look.Pet is StatusPet icons
+        FrameworkElement pet = store.Look.Pet is StatusPet icons
             ? PetArt.StatusIcon(icons.Quiet, 66)
             : new PetPortrait(store.Look.Pet, 0.8, new Pose { Asleep = true }) { HorizontalAlignment = HorizontalAlignment.Center };
         var words = kit.Text(text, Colors.Muted);

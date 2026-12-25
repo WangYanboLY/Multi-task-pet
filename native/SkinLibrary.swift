@@ -2,19 +2,20 @@ import AppKit
 import ImageIO
 import SwiftUI
 
-/// Task icons are independent images. Only the current task counts choose one.
+/// A new answer briefly overrides the current task activity.
 enum TaskIcon: String {
     case active, answers, quiet
 
-    static func current(running: Int, answers: Int, attention: Int) -> Self {
-        if answers > 0 { return .answers }
+    static func current(running: Int, answers: Int, attention: Int, showingNewAnswer: Bool = false) -> Self {
+        if showingNewAnswer && answers > 0 { return .answers }
         return running > 0 || attention > 0 ? .active : .quiet
     }
 }
 
 extension Overview {
     var taskIcon: TaskIcon {
-        .current(running: count(.running), answers: count(.answers), attention: count(.attention))
+        .current(running: count(.running), answers: count(.answers), attention: count(.attention),
+                 showingNewAnswer: showingNewAnswer)
     }
 }
 

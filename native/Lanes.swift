@@ -26,16 +26,23 @@ enum Lane: String, CaseIterable, Identifiable, Decodable {
     }
 }
 
+extension AgentTask {
+    @MainActor
+    func isVisible(inbox: AnswerInbox, resolutions: ManualResolutionStore) -> Bool {
+        SourceCategory.allCases.contains { $0.includes(source) }
+            && !inbox.isRead(self) && !resolutions.isResolved(id: id)
+    }
+}
+
 /// What each lane holds right now. The pet and the panel both read this.
 struct Overview {
     private let lanes: [Lane: [AgentTask]]
+    let showingNewAnswer: Bool
 
     @MainActor
     init(store: TaskStore, inbox: AnswerInbox, resolutions: ManualResolutionStore) {
-        let open = store.tasks.filter { task in
-            SourceCategory.allCases.contains { $0.includes(task.source) }
-                && !inbox.isRead(task) && !resolutions.isResolved(id: task.id)
-        }
+        showingNewAnswer = inbox.showingNewAnswer
+        let open = store.tasks.filter { $0.isVisible(inbox: inbox, resolutions: resolutions) }
         lanes = Dictionary(uniqueKeysWithValues: Lane.allCases.map { lane in
             (lane, open.filter { $0.lane == lane }.sorted { $0.updatedAt > $1.updatedAt })
         })

@@ -26,6 +26,9 @@ sealed class AgentTask
     [DataMember(Name = "lane")] public string? Lane;
     [DataMember(Name = "reason")] public string? Reason;
 
+    /// <summary>Changes with every new answer. One without a mark of its own goes by the time it was finished.</summary>
+    public string Revision => AnswerRevision ?? UpdatedAt;
+
     /// <summary>Null for chats that were started without a folder.</summary>
     public string? Project => FamilyId == Id || FamilyId.StartsWith("web:") || Family.Length == 0 ? null : Family;
 

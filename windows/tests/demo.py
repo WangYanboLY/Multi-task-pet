@@ -1,7 +1,7 @@
 """Fills a pretend user folder with made-up conversations, laid out as Codex and Claude do on Windows.
 
 Usage: demo.py <user folder> <id of a process that stays open>
-       demo.py <user folder> finish      lets the first running conversation come to an end
+       demo.py <user folder> finish      gives the first running conversation an answer, and a newer one each time
 """
 
 import datetime as dt
@@ -122,7 +122,7 @@ def finish():
     session = json.loads(live.read_text(encoding="utf-8"))
     record_path = next(USER.glob("AppData/Local/Claude-Data/*/claude-code-sessions/*/*/{}.json".format(session["hostSessionId"])))
     record = json.loads(record_path.read_text(encoding="utf-8"))
-    record.update(lastActivityAt=NOW, lastTurnEdgeAt=NOW, lastAssistantUuid=identifier("finished"))
+    record.update(lastActivityAt=NOW, lastTurnEdgeAt=NOW, lastAssistantUuid=identifier("finished {}".format(NOW)))
     write(record_path, record)
     session.update(status="idle", statusUpdatedAt=NOW)
     write(live, session)

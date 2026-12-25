@@ -37,15 +37,14 @@ sealed class PetView : FrameworkElement
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         Loaded += (_, _) =>
         {
-            store.Look.Changed += Refresh;
             SystemParameters.StaticPropertyChanged += AnimationPreferenceChanged;
             pet = store.Look.Pet;
             if (pet is not StatusPet) StartMotion();
+            ReadAnimation();
             Refresh();
         };
         Unloaded += (_, _) =>
         {
-            store.Look.Changed -= Refresh;
             SystemParameters.StaticPropertyChanged -= AnimationPreferenceChanged;
             motion?.Stop();
             motion = null;
@@ -91,11 +90,17 @@ sealed class PetView : FrameworkElement
     }
 
     void UpdatePlayback() => Play(IsLoaded && IsVisible && pet is StatusPet icons
-        ? icons.AnswerAnimation(answers, SystemParameters.ClientAreaAnimation) : null);
+        ? icons.AnswerAnimation(store.Reaction.Active && answers > 0, SystemParameters.ClientAreaAnimation) : null);
+
+    /// <summary>Reads the GIF while nothing else is going on, so that the first laugh does not wait for it.</summary>
+    void ReadAnimation()
+    {
+        if (pet is StatusPet icons) Dispatcher.BeginInvoke(() => icons.AnswerAnimation(true, SystemParameters.ClientAreaAnimation), DispatcherPriority.ApplicationIdle);
+    }
 
     void Play(ObjectAnimationUsingKeyFrames? next)
     {
-        // Refreshes with more unread answers must not restart the loop.
+        // The shared deadline can move without restarting the current frame.
         if (answerAnimation == next) return;
         answerAnimation = next;
         BeginAnimation(AnswerFrameProperty, next);
@@ -117,6 +122,7 @@ sealed class PetView : FrameworkElement
         {
             motion?.Stop();
             motion = null;
+            ReadAnimation();
             return;
         }
         var movement = motion ?? StartMotion();
@@ -160,7 +166,7 @@ sealed class PetView : FrameworkElement
         dc.PushTransform(new TranslateTransform(0, Snap(Headroom)));
         if (pet is StatusPet icons)
         {
-            var image = GetValue(AnswerFrameProperty) as BitmapSource ?? icons.Select(overview);
+            var image = GetValue(AnswerFrameProperty) as BitmapSource ?? icons.Select(overview, store.Reaction.Active);
             var fit = 1.14 * Math.Min(114.0 / image.PixelWidth, 82.0 / image.PixelHeight);
             var w = fit * image.PixelWidth;
             var h = fit * image.PixelHeight;

@@ -69,6 +69,11 @@ static class Tests
         var handled = new Handled(path);
         Check(new Overview([Task("1")], handled, read).Count(Lane.Answers) == 0, "a ticked answer leaves the yellow circle, also after a restart");
         Check(new Overview([Task("2")], handled, read).Count(Lane.Answers) == 1, "the next answer counts again");
+        AgentTask Unmarked(string finished) => new() { Id = "codex:" + id, Source = "Codex", Lane = "answers", UpdatedAt = finished };
+        read.Add([Unmarked("2026-12-24T00:01:00Z")]);
+        read = new ReadAnswers(readPath);
+        Check(read.Contains(Unmarked("2026-12-24T00:01:00Z")) && !read.Contains(Unmarked("2026-12-24T00:02:00Z")),
+            "without a revision the time an answer was finished tells it from the next one");
         read = new ReadAnswers(path + ".none");
         handled.Add(Task("1"));
         Check(new Overview([Task("1")], handled, read).Count(Lane.Answers) == 0, "a handled conversation leaves its circle");
@@ -79,6 +84,8 @@ static class Tests
         Check(handled.Contains("codex:" + id), "a silent browser tab does not bring it back");
         handled.Reconcile([Task("2")]);
         Check(new Overview([Task("2")], handled, read).Count(Lane.Answers) == 1, "a new answer brings it back");
+
+        NewAnswers();
 
         var tasks = new TaskStore();
         tasks.Reload();
@@ -112,6 +119,54 @@ static class Tests
         Directory.Delete(folder, true);
     }
 
+    /// <summary>What counts as a new answer and how long it shows, on a clock that only moves when told to.</summary>
+    static void NewAnswers()
+    {
+        var clock = TimeSpan.FromSeconds(100);
+        var launched = DateTimeOffset.Parse("2026-12-24T12:00:00Z");
+        var reaction = new AnswerReaction(() => clock);
+        bool ready = false, selected = true, unread = true;
+        AgentTask Answer(string id, string? revision, string finished = "2026-12-24T12:05:00Z", string reason = "回答好了", string lane = "answers") =>
+            new() { Id = id, Source = "Codex", Lane = lane, AnswerRevision = revision, UpdatedAt = finished, Reason = reason };
+        bool See(params AgentTask[] waiting)
+        {
+            reaction.Observe(waiting, launched, ready, selected, _ => unread);
+            return reaction.Active;
+        }
+        bool After(double seconds)
+        {
+            clock += TimeSpan.FromSeconds(seconds);
+            return reaction.Active;
+        }
+
+        Check(!See(Answer("a", "1"), Answer("b", "1")), "answers that are there at launch are not new");
+        ready = true;
+        Check(!See(Answer("b", "1"), Answer("a", "1", "2026-12-24T12:06:00Z", "跑了 2 分钟，做完了")), "nor are they in another order, with another time or reason");
+        Check(!See(Answer("web", "7", "2026-12-24T11:59:00Z")), "nor is one from before the launch that a browser tab reports late");
+        Check(!See(Answer("c", "1", lane: "attention")), "a request is not an answer");
+
+        Check(See(Answer("a", "2"), Answer("b", "1")) && reaction.Remaining == TimeSpan.FromSeconds(3),
+            "the next answer in a conversation shows for three seconds, with as many unread as before");
+        Check(After(2) && See(Answer("a", "2"), Answer("b", "1")) && reaction.Remaining == TimeSpan.FromSeconds(1), "polling does not prolong it");
+        Check(See(Answer("a", "2"), Answer("d", "1")) && reaction.Remaining == TimeSpan.FromSeconds(3), "another new answer starts the three seconds again");
+        Check(After(2.99) && !After(0.01), "then it is over, although both are still unread");
+        Check(!See(Answer("a", "1"), Answer("b", "1"), Answer("a", "2"), Answer("d", "1")), "answers that come back do not repeat it");
+
+        selected = false;
+        Check(!See(Answer("e", "1")), "other pets do not react");
+        selected = true;
+        Check(!See(Answer("e", "1")), "switching to this one does not catch up on it");
+        unread = false;
+        Check(!See(Answer("f", "1")), "an answer that was already read is left alone");
+        unread = true;
+        Check(!See(Answer("f", "1")), "also when it is unread again");
+
+        Check(See(Answer("g", null)) && !After(3) && !See(Answer("g", null)) && See(Answer("g", null, "2026-12-24T12:09:00Z")),
+            "without a revision the time an answer was finished tells it from the next one");
+        reaction.Cancel();
+        Check(!reaction.Active && !See(Answer("g", null, "2026-12-24T12:09:00Z")) && See(Answer("a", "3")), "ending it early leaves the next answer its three seconds");
+    }
+
     static void StatusIcons(List<Theme> all)
     {
         var nai = all.SingleOrDefault(theme => theme.Id == "nai");
@@ -130,11 +185,22 @@ static class Tests
         Check(new[] { "active", "answers", "quiet" }.All(name => sources.Contains(BitConverter.ToString(
             sha.ComputeHash(File.ReadAllBytes(Path.Combine(shipped, "family", name + ".png")))).Replace("-", "").ToLowerInvariant())),
             "the three task pictures ship with the app and match their recorded sources");
-        Check(pet.Select(0, 0, 0) == pet.Quiet && pet.Select(2, 0, 0) == pet.Active
-            && pet.Select(0, 0, 3) == pet.Active && pet.Select(2, 0, 3) == pet.Active,
-            "only empty task counts show the quiet icon");
-        Check(pet.Select(0, 1, 0) == pet.Answers && pet.Select(2, 5, 3) == pet.Answers,
-            "unread answers take priority over work and attention");
+        // The same 54 situations as on the Mac.
+        var nowhere = Storage.PathOf("missing.json");
+        var wrong = new List<string>();
+        foreach (var running in new[] { 0, 1, 4 })
+            foreach (var answers in new[] { 0, 1, 18 })
+                foreach (var attention in new[] { 0, 1, 2 })
+                    foreach (var reacting in new[] { false, true })
+                    {
+                        var tasks = new[] { (Lane: Lane.Running, Count: running), (Lane: Lane.Answers, Count: answers), (Lane: Lane.Attention, Count: attention) }
+                            .SelectMany(part => Enumerable.Range(0, part.Count).Select(number =>
+                                new AgentTask { Id = $"{part.Lane} {number}", Source = "Codex", Lane = Lanes.Key(part.Lane) })).ToList();
+                        var expected = reacting && answers > 0 ? pet.Answers : running > 0 || attention > 0 ? pet.Active : pet.Quiet;
+                        if (pet.Select(new Overview(tasks, new Handled(nowhere), new ReadAnswers(nowhere)), reacting) != expected)
+                            wrong.Add($"{running} running, {answers} unread, {attention} waiting, new: {reacting}");
+                    }
+        Check(wrong.Count == 0, "a new answer shows the laugh; after it work or a request shows the dragon, anything else the egg" + string.Concat(wrong.Select(one => "\n     " + one)));
         var gif = Path.Combine(shipped, "family", "answers.gif");
         Check(File.Exists(gif) && sources.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(gif))).Replace("-", "").ToLowerInvariant()),
             "the laugh GIF ships with the app and matches its recorded source");
@@ -166,20 +232,20 @@ static class Tests
     static void AnswerPlayback(StatusPet pet)
     {
         var missing = new StatusPet(pet.Active, pet.Answers, pet.Quiet, Storage.PathOf("missing.gif"));
-        Check(missing.AnswerAnimation(1, true) == null && missing.Select(0, 1, 0) == pet.Answers,
+        Check(missing.AnswerAnimation(true, true) == null && missing.Select(0, 0, true) == pet.Answers,
             "without a GIF the still answer icon remains available");
-        Check(pet.AnswerAnimation(0, true) == null && pet.AnswerAnimation(1, false) == null,
-            "no animation without unread answers or with Windows animation effects off");
-        if (pet.AnswerAnimation(1, true) is not { } animation)
+        Check(pet.AnswerAnimation(false, true) == null && pet.AnswerAnimation(true, false) == null && pet.Select(0, 0, true) == pet.Answers,
+            "nothing plays without a new answer, and with Windows animation effects off the still picture stands in");
+        if (pet.AnswerAnimation(true, true) is not { } animation)
         {
             Check(false, "the bundled answer GIF decodes");
             return;
         }
         var keys = animation.KeyFrames.Cast<ObjectKeyFrame>().ToArray();
-        Check(animation.IsFrozen && animation == pet.AnswerAnimation(3, true) && animation.RepeatBehavior == RepeatBehavior.Forever
+        Check(animation.IsFrozen && animation == pet.AnswerAnimation(true, true) && animation.RepeatBehavior == RepeatBehavior.Forever
             && animation.Duration == TimeSpan.FromMilliseconds(1140) && keys.All(key => key is DiscreteObjectKeyFrame)
             && keys.Select(key => (int)key.KeyTime.TimeSpan.TotalMilliseconds).SequenceEqual(new[] { 0, 140, 290, 430, 570, 710, 860, 1000 }),
-            "unread answers keep the original eight frame delays on one repeating timeline");
+            "a new answer keeps the original eight frame delays on one repeating timeline");
         var frames = keys.Select(key => (BitmapSource)key.Value).ToArray();
         Check(frames.All(frame => frame.IsFrozen && frame.PixelWidth == 192 && frame.PixelHeight == 208),
             "every patch stays on the full canvas independent of the still PNG viewport");
@@ -202,7 +268,8 @@ static class Tests
         var store = new Store();
         store.Tasks.Reload();
         store.Library.Reload();
-        var dashboard = new Dashboard(store);
+        var reloads = 0;
+        var dashboard = new Dashboard(store) { ReloadWanted = () => reloads++ };
         store.Look.Changed += dashboard.Dress;
         var picker = new LookPicker(store.Look);
         foreach (var theme in store.Look.Themes) Render(theme, theme.Id);
@@ -221,6 +288,25 @@ static class Tests
             "three task pictures have accessible names without captions or tooltips");
         Check(images.Any(image => image.Source == ((StatusPet)tasks.Pets[0]).Answers), "the picker keeps the still answer preview");
         Check(picker.ActualHeight is > 250 and < 270, $"the task page is only as tall as its row, {picker.ActualHeight:0}");
+
+        // The portrait in the title follows the pet, even while nothing else in the panel changes.
+        var icons = (StatusPet)tasks.Pets[0];
+        ImageSource Portrait() => Parts(dashboard).OfType<System.Windows.Controls.Image>().First().Source;
+        dashboard.Show(Lane.Answers);
+        Save(dashboard, 1, folder, "nai-unread");
+        Save(new PetView(store), 1, folder, "nai-unread-pet");
+        Check(store.Overview.Count(Lane.Answers) > 0 && Portrait() == icons.Active, "unread answers alone leave the dragon in the title");
+        store.Reaction.Observe([new AgentTask { Id = "codex:new", Source = "Codex", Lane = "answers", AnswerRevision = "1" }], DateTimeOffset.Now, true, true, _ => true);
+        dashboard.RefreshPortrait();
+        Check(Portrait() == icons.Answers, "a new answer reaches the title at once");
+        Save(dashboard, 1, folder, "nai-new-answer");
+        Save(new PetView(store), 1, folder, "nai-new-answer-pet");
+        store.Reaction.Cancel();
+        dashboard.RefreshPortrait();
+        Check(Portrait() == icons.Active, "and leaves it when the reaction is over");
+        Parts(dashboard).OfType<PressButton>().Single(button => AutomationProperties.GetName(button) == "立即刷新")
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Check(reloads == 1, "the refresh button reads everything the way a poll does");
 
         // Add only static artwork after drawing the default picker, then exercise the normal refresh path.
         var line = store.Look.Themes.Single(theme => theme.Id == "line");

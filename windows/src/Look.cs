@@ -40,7 +40,7 @@ abstract class Pet
     public string Id = "", Name = "";
 }
 
-/// <summary>Static icons for every surface, with an optional unread animation on the desktop.</summary>
+/// <summary>Static icons for every surface, with a short new-answer animation on the desktop.</summary>
 sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource quiet, string? answerGif = null) : Pet
 {
     readonly Lazy<ObjectAnimationUsingKeyFrames?> animation = new(() => answerGif == null ? null : AnswerGif.Load(answerGif));
@@ -48,14 +48,14 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
     public BitmapSource Answers { get; } = answers;
     public BitmapSource Quiet { get; } = quiet;
 
-    public ObjectAnimationUsingKeyFrames? AnswerAnimation(int unread, bool allowMotion) =>
-        unread > 0 && allowMotion ? animation.Value : null;
+    public ObjectAnimationUsingKeyFrames? AnswerAnimation(bool reacting, bool allowMotion) =>
+        reacting && allowMotion ? animation.Value : null;
 
-    public BitmapSource Select(Overview overview) =>
-        Select(overview.Count(Lane.Running), overview.Count(Lane.Answers), overview.Count(Lane.Attention));
+    public BitmapSource Select(Overview overview, bool reacting) =>
+        Select(overview.Count(Lane.Running), overview.Count(Lane.Attention), reacting && overview.Count(Lane.Answers) > 0);
 
-    public BitmapSource Select(int running, int answers, int attention) =>
-        answers > 0 ? Answers : running > 0 || attention > 0 ? Active : Quiet;
+    public BitmapSource Select(int running, int attention, bool reacting) =>
+        reacting ? Answers : running > 0 || attention > 0 ? Active : Quiet;
 }
 
 /// <summary>A pet made of colored blocks on a 32 x 23 grid.</summary>

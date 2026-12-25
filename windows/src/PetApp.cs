@@ -21,6 +21,7 @@ sealed class PetApp : Application
     readonly Dashboard dashboard;
     readonly Floating pet, panel, picker;
     readonly Tray tray;
+    readonly DispatcherTimer reactionEnd = new(DispatcherPriority.Render);
     readonly DateTimeOffset launched = DateTimeOffset.Now;
     /// <summary>The answers and requests already announced. Null until the first look.</summary>
     HashSet<string>? announced;
@@ -35,7 +36,7 @@ sealed class PetApp : Application
         dashboard = new Dashboard(store)
         {
             Closed = HidePanel, LookWanted = () => TogglePicker(), QuitWanted = Shutdown, Launch = Launch,
-            Changed = () => view!.Refresh()
+            Changed = RefreshPet, ReloadWanted = Reload
         };
         view = new PetView(store) { Pointed = dashboard.Show };
         pet = new Floating(view, false);
@@ -44,7 +45,9 @@ sealed class PetApp : Application
         tray = new Tray(TogglePicker, Open);
 
         store.Look.Changed += dashboard.Dress;
+        store.Look.Changed += RefreshPet;
         store.Look.Changed += KeepPickerOnScreen;
+        reactionEnd.Tick += (_, _) => RefreshPet();
         view.MouseLeftButtonDown += (_, _) => { if (Mouse.LeftButton == MouseButtonState.Pressed) pet.DragMove(); };
         view.MouseRightButtonUp += (_, _) => TogglePicker();
         view.MouseEnter += (_, _) => view.Notice();
@@ -67,6 +70,7 @@ sealed class PetApp : Application
         Exit += (_, _) =>
         {
             SystemEvents.DisplaySettingsChanged -= OnScreensChanged;
+            reactionEnd.Stop();
             tray.Dispose();
             collector.Dispose();
         };
@@ -112,8 +116,23 @@ sealed class PetApp : Application
             store.Handled.Reconcile(store.Tasks.Tasks);
             Announce();
         }
-        view.Refresh();
+        RefreshPet();
         if (panel.IsVisible) dashboard.Refresh();
+    }
+
+    /// <summary>Use the original deadline even if a poll or a click refreshes the windows.</summary>
+    void RefreshPet()
+    {
+        if (store.Look.Pet is not StatusPet || store.Overview.Count(Lane.Answers) == 0) store.Reaction.Cancel();
+        reactionEnd.Stop();
+        var remaining = store.Reaction.Remaining;
+        if (remaining > TimeSpan.Zero)
+        {
+            reactionEnd.Interval = TimeSpan.FromMilliseconds(Math.Ceiling(remaining.TotalMilliseconds));
+            reactionEnd.Start();
+        }
+        view.Refresh();
+        dashboard.RefreshPortrait();
     }
 
     /// <summary>Tells the user once about every new answer and request.</summary>
@@ -121,13 +140,16 @@ sealed class PetApp : Application
     {
         static string Key(AgentTask task) => $"{task.Id} {task.AnswerRevision} {task.Reason}";
         var waiting = store.Tasks.Tasks.Where(task => task.Lane is "answers" or "attention" && Sources.IsKnown(task.Source)).ToList();
+        bool Unread(AgentTask task) => !store.Handled.Contains(task.Id) && !store.Read.Contains(task);
+        var ready = announced != null;
         if (announced == null)
         {
             // Whatever is already there when the pet starts is not news, nor is what an old snapshot left out.
             if (store.Tasks.GeneratedAt > launched) announced = [.. waiting.Select(Key)];
-            return;
         }
-        foreach (var task in waiting.Where(task => announced.Add(Key(task)) && !store.Handled.Contains(task.Id) && !store.Read.Contains(task))) tray.Announce(task);
+        else foreach (var task in waiting.Where(task => announced.Add(Key(task)) && Unread(task))) tray.Announce(task);
+        // This comes last: showing a notification can take a moment, and the three seconds start here.
+        store.Reaction.Observe(waiting, launched, ready, store.Look.Pet is StatusPet, Unread);
     }
 
     /// <summary>Opens a conversation the user picked from a notification.</summary>
@@ -136,7 +158,7 @@ sealed class PetApp : Application
         if (Links.ForTask(task.Id, task.Source, task.Url) is { } link && Launch(link))
         {
             if (task.Lane == Lanes.Key(Lane.Answers)) store.Finish([task]);
-            view.Refresh();
+            RefreshPet();
             return;
         }
         dashboard.Show(task.Lane == Lanes.Key(Lane.Answers) ? Lane.Answers : Lane.Attention);
