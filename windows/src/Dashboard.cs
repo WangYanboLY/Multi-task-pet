@@ -52,7 +52,6 @@ sealed class Dashboard : UserControl
     Category category = Category.Claude;
     string feedback = "", shown = "";
     Kit kit = null!;
-    StatusImage? statusPortrait;
 
     public Dashboard(Store store)
     {
@@ -144,7 +143,6 @@ sealed class Dashboard : UserControl
         Put(Edge(kit.Rule(), VerticalAlignment.Top), 3, 1);
         Put(Edge(kit.Rule(), VerticalAlignment.Bottom), 3, 1);
         Put(Composer(), 4);
-        // Changing tabs or typing into search must not replace the playing portrait.
         title.Child = TitleBar();
         Content = new Grid { Children = { new WindowFrame(kit.Theme, layout), confetti } };
         Fill();
@@ -155,7 +153,6 @@ sealed class Dashboard : UserControl
     {
         shown = Signature();
         var overview = store.Overview;
-        RefreshPortrait(overview);
         lanes.Child = LaneBar(overview);
         tabs.Child = SourceTabs(overview);
         if (lane is { } one) page.Child = LaneList(one, overview);
@@ -176,30 +173,14 @@ sealed class Dashboard : UserControl
 
     // The top of the panel.
 
-    /// <summary>The answer reaction can end while the user is interacting with a row.</summary>
-    public void RefreshPortrait(Overview? overview = null)
-    {
-        if (statusPortrait != null && store.Look.Pet is StatusPet icons)
-            statusPortrait.Refresh(icons.State(overview ?? store.Overview, store.Reaction.Active));
-    }
-
     FrameworkElement TitleBar()
     {
-        statusPortrait = store.Look.Pet is StatusPet icons
-            ? new StatusImage(icons, TaskIcon.Quiet, 32, store.Reaction) : null;
-        FrameworkElement portrait = statusPortrait ?? (FrameworkElement)new PetPortrait(store.Look.Pet, 0.36) { IsTight = true };
-        var pet = kit.Plain(portrait, "换皮肤和主题", () => LookWanted?.Invoke());
-        pet.ToolTip = "换皮肤和主题";
-        var name = new Border
-        {
-            Background = Paint.Brush(Colors.Desk), Padding = new Thickness(8, 0, 8, 0),
-            Child = Kit.Row(8, pet, kit.Title("Agent Pet"))
-        };
+        var picker = kit.Plain(new Border(), "换皮肤和主题", () => LookWanted?.Invoke());
         var buttons = Kit.Row(8,
             kit.IconButton(Icon.Refresh, "立即刷新", 26, () => { ReloadWanted?.Invoke(); Fill(); }),
             kit.IconButton(Icon.Close, "关闭面板", 26, () => Closed?.Invoke()),
             kit.IconButton(Icon.Power, "退出 Agent Pet", 26, () => QuitWanted?.Invoke()));
-        var row = Kit.Columns((name, false), (new Border(), true), (buttons, false));
+        var row = Kit.Columns((picker, true), (buttons, false));
         row.Margin = new Thickness(12, kit.TitleInset, 14, 0);
         return new Grid { Children = { new TitleStripes(kit.Theme), row, Edge(kit.Rule(), VerticalAlignment.Bottom) } };
     }
@@ -335,9 +316,12 @@ sealed class Dashboard : UserControl
 
     FrameworkElement Empty(string text)
     {
-        FrameworkElement pet = store.Look.Pet is StatusPet icons
-            ? new StatusImage(icons, TaskIcon.Quiet, 66, isPlaceholder: true)
-            : new PetPortrait(store.Look.Pet, 0.8, new Pose { Asleep = true }) { HorizontalAlignment = HorizontalAlignment.Center };
+        FrameworkElement pet = store.Look.Pet switch
+        {
+            StatusPet icons => new StatusImage(icons, TaskIcon.Quiet, 66, isPlaceholder: true),
+            MediaPet media => new MediaImage(media, 66, play: false),
+            var other => new PetPortrait(other, 0.8, new Pose { Asleep = true }) { HorizontalAlignment = HorizontalAlignment.Center }
+        };
         var words = kit.Text(text, Colors.Muted);
         words.HorizontalAlignment = HorizontalAlignment.Center;
         var column = Kit.Column(4, pet, words);
@@ -424,8 +408,8 @@ sealed class Dashboard : UserControl
         }
         note.TextChanged += (_, _) => Enable();
         Enable();
-        // Leave space for the folded corner and the curved lower rim.
-        var margin = kit.Theme.Shape == Shape.Pencil || kit.Theme.Id == "nai"
+        // Keep the composer clear of the folded corner and the lower rim.
+        var margin = kit.Theme.Shape == Shape.Pencil || kit.Theme.Id is "nai" or "otto"
             ? new Thickness(20, 11, 22, 16) : new Thickness(12, 11, 14, 11);
         var column = new StackPanel { Margin = margin, Children = { Kit.Columns((field, true), (send, false)), message } };
         return column;

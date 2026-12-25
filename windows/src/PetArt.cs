@@ -137,18 +137,12 @@ static class Lettering
             size, Paint.Brush(color), null, TextFormattingMode.Display, density);
 }
 
-/// <summary>A pet in a frame of its own, for the title bar, the picker and empty lists.</summary>
+/// <summary>A pet in a frame of its own for the picker and empty lists.</summary>
 sealed class PetPortrait : FrameworkElement
 {
-    /// <summary>The empty space beside a sitting picture pet, at scale 1.</summary>
-    const double Beside = 16;
-
     readonly Pet pet;
     readonly double scale;
     readonly Pose pose;
-
-    /// <summary>Leaves out the empty space beside the pet.</summary>
-    public bool IsTight { private get; init; }
 
     public PetPortrait(Pet pet, double scale, Pose pose = default)
     {
@@ -156,18 +150,10 @@ sealed class PetPortrait : FrameworkElement
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
     }
 
-    double Trimmed => IsTight && pet is PicturePet ? Beside * scale : 0;
-
-    protected override Size MeasureOverride(Size available)
-    {
-        var frame = PetArt.Frame(pet, scale, Paint.Dpi(this));
-        return new Size(frame.Width - 2.5 * Trimmed, frame.Height);
-    }
+    protected override Size MeasureOverride(Size available) => PetArt.Frame(pet, scale, Paint.Dpi(this));
 
     protected override void OnRender(DrawingContext dc)
     {
-        dc.PushTransform(new TranslateTransform(-Trimmed, 0));
         PetArt.Draw(dc, pet, pose, scale, Paint.Dpi(this));
-        dc.Pop();
     }
 }

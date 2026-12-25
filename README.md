@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/AgentPetIcon.png" width="128" alt="Agent Pet">
 
-![像素、线条和简笔彩铅](https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/themes.png)
+![简笔彩铅选宠页](https://raw.githubusercontent.com/WangYanboLY/Multi-task-pet/main/assets/themes.png)
 
 ## Windows 版
 
@@ -38,7 +38,7 @@ open "$HOME/Applications/Agent Pet.app"
 
 鼠标移到哪个圆圈，面板就打开哪一栏；面板里 GPT 与 Claude 两栏的数字相加，等于圆圈上的数字。一条对话只会在一栏里，后两栏的每条都写明为什么要你看。
 
-右键点桌宠可以切换主题和角色。四个内置主题共有 43 只桌宠。像素有 24 只，线条和简笔彩铅各有 9 只，奶龙有 1 只。每个主题都会记住上次选的角色。
+右键点桌宠或点击任务面板顶端的装饰，可以切换主题和角色。五个内置主题共有 47 只桌宠，其中像素 24 只，线条和简笔彩铅各 9 只，奶龙 1 只，OTTO 4 只。每个主题都会记住上次选的角色。
 
 ### 奶龙任务图
 
@@ -51,11 +51,15 @@ open "$HOME/Applications/Agent Pet.app"
 | 只有进行中的任务，或另有旧未读 | 奶龙敲键盘 |
 | 没有进行中和需要处理的任务 | 绿眼奶蛋每隔 5 秒轻颤一下 |
 
-桌宠和任务面板左上角的头像同步切换。打开面板不会重新计时。选宠页并排预览四种状态，不影响桌面提醒。开启 Mac 的「减少动态效果」或关闭 Windows 动画效果时，三处都显示静图。
+打开面板不会重新计时。选宠页并排预览四种状态，不影响桌面提醒。开启 Mac 的「减少动态效果」或关闭 Windows 动画效果时，桌宠和选宠页都显示静图。
 
 三张静图和三张 GIF 随 Mac 和 Windows 版一起提供，右键选择「奶龙」就能用，不用另外下载，也不联网。来源和校验值记在 `skins/nai/sources.json`，权利说明见 `skins/nai/NOTICE.txt`。
 
 旧的「奶龙」自定义主题如果只含「原版奶龙」「哈哈大笑的奶龙」「奶蛋」三个目录，会自动合并为这一项，原文件保留。其他自选图片照常显示。
+
+### OTTO
+
+电棍、滚木、说的道理和栗子头可以单独选择，共用浅蓝色掌机窗框。「说的道理」在桌面和选宠页播放原版无声 GIF，减少动态效果时显示静图。其余三张为静图。五个文件均已内置，来源和校验值见 `skins/otto/sources.json`。
 
 ### 其他图片主题
 
@@ -135,7 +139,7 @@ python3 collector/collector.py --once
 
 Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变化。当前采集器遇到读库或文件错误时会跳过该来源；界面在采集快照过期时给出提示。
 
-共用的图片主题在 `skins`：`skins.json` 列出主题、配色和桌宠，`<主题>/<桌宠>/` 里是三个姿势的透明底图。`skins/cut_sheets.py` 按坐标从原画切出这些图，需要 numpy、scipy 和 Pillow。
+共用的图片主题在 `skins`：`skins.json` 列出主题、配色和桌宠，`<主题>/<桌宠>/` 里存放各自的图片或 GIF。`skins/cut_sheets.py` 按坐标从原画切出这些图，需要 numpy、scipy 和 Pillow。
 
 ## 致谢
 
@@ -148,6 +152,14 @@ Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变
 - [捧腹奶蛙静图 · Tomorins/nailong-codex-pet](https://github.com/Tomorins/nailong-codex-pet/blob/53c3d4040376864e9a3a8b58d0686ecd627716f4/assets/nailong/previews-final/04-waving-laugh.png)
 - [绿眼奶蛋 · PytaT5x/nailong_pictures](https://github.com/PytaT5x/nailong_pictures/blob/5d79f482e1f16ea039eed3604b86efeec43e9098/assets/%E5%A5%B6%E8%9B%8B/%E5%9B%BE%E7%89%87/%E6%8A%A0%E5%9B%BE%E7%89%88.png)
 
+感谢以下 OTTO 图片和动图的提供者。电棍静图采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。其余素材的来源说明见 `skins/otto/NOTICE.txt`。
+
+- [电棍 · CandaceZcc](https://github.com/CandaceZcc/otto-pet/blob/89c4fdeccf3984c67766e882b1943945bc0a2270/pet-build/frames/idle/00.png)
+- [滚木 · OTTO Wiki · 棍牧典](https://wiki.ottohub.cn/index.php?title=File:%E6%A3%8D%E6%AF%8D.png)
+- [说的道理 · Kisechan](https://github.com/Kisechan/Shuodedaoli-Deskpet/blob/897a660289534916f1fe8b79f57f25502c883501/renderer/public/pets/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86.gif)
+- [说的道理静图 · Derpyu520](https://github.com/Derpyu520/ottopet/blob/c00306cc020e27dec1ee608696432d359ca74e91/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86%E9%9D%99%E6%80%81%E5%9B%BE%E7%89%87.png)
+- [栗子头 · OTTO Wiki · 一华个](https://wiki.ottohub.cn/index.php?title=File:%E6%A0%97%E5%AD%90%E5%A4%B4.png)
+
 也感谢这些社区桌宠项目。
 
 - [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa)
@@ -158,4 +170,4 @@ Codex 和 Claude 的本地文件格式是应用内部实现，升级后可能变
 
 ## 许可证
 
-MIT，见仓库根目录的 `LICENSE`。第三方图片除外，见 `skins/nai/NOTICE.txt`。
+MIT，见仓库根目录的 `LICENSE`。第三方图片除外，见 `skins/nai/NOTICE.txt` 和 `skins/otto/NOTICE.txt`。

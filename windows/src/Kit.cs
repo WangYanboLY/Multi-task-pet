@@ -23,6 +23,7 @@ sealed class Kit(Theme theme)
     public Palette Colors => theme.Colors;
     public double TitleInset => theme.Id == "nai" ? 10 : theme.Shape switch
     {
+        Shape.Honey when theme.Id == "otto" => 4,
         Shape.Pencil => 4,
         Shape.Ink or Shape.Honey => 6,
         _ => 0
@@ -257,7 +258,7 @@ sealed class PressButton : Button
         {
             dc.PushClip(new RectangleGeometry(rect));
             if (theme.IsPixel) Shapes.Box(dc, theme, new Rect(0, 0, rect.Width, rect.Height + 6), isOpen ? colors.Paper : colors.Desk, 0, Role.Card, dpi);
-            else dc.DrawGeometry(Paint.Brush(colors.Paper, isOpen ? 1 : 0.45), null, Shapes.Outline(theme.Shape, Role.Card, new Rect(0, 0, rect.Width, rect.Height + 14)));
+            else dc.DrawGeometry(Paint.Brush(colors.Paper, isOpen ? 1 : 0.45), null, Shapes.Outline(theme, Role.Card, new Rect(0, 0, rect.Width, rect.Height + 14)));
             dc.Pop();
         }
         else if (IsChosenPet is { } isChosen)
@@ -292,7 +293,7 @@ sealed class RuleArt : FrameworkElement
     }
 
     protected override void OnRender(DrawingContext dc) =>
-        dc.DrawRectangle(Paint.Brush(theme.Colors.Ink, faint ? 0.13 : theme.IsPixel ? 1 : 0), null, new Rect(RenderSize));
+        dc.DrawRectangle(Paint.Brush(theme.Colors.Ink, faint ? 0.13 : theme.IsPixel ? 0.35 : 0), null, new Rect(RenderSize));
 }
 
 sealed class BadgeArt : FrameworkElement
@@ -387,20 +388,21 @@ sealed class WindowFrame : Grid
             var inside = new Rect(holder.RenderSize);
             holder.Clip = theme.IsPixel ? Shapes.StairsClip(inside, 2, Paint.Snap(2, Paint.Dpi(this))) : Shapes.Window(theme, inside);
         };
-        if (theme.IsPixel) Children.Add(new Backdrop(theme.Colors.Ink));
+        if (theme.IsPixel) Children.Add(new Backdrop(theme.Colors));
         Children.Add(holder);
         if (!theme.IsPixel) Children.Add(new Rim(theme) { Margin = holder.Margin });
     }
 
-    sealed class Backdrop(Color ink) : FrameworkElement
+    sealed class Backdrop(Palette colors) : FrameworkElement
     {
         protected override void OnRender(DrawingContext dc)
         {
             var dpi = Paint.Dpi(this);
-            double step = Paint.Snap(2, dpi), drop = Paint.Snap(Shadow, dpi);
+            double step = Paint.Snap(2, dpi), drop = Paint.Snap(4, dpi);
             var outer = new Rect(0, 0, ActualWidth - Shadow, ActualHeight - Shadow);
-            Shapes.Stairs(dc, Rect.Offset(outer, drop, drop), 4, step, ink);
-            Shapes.Stairs(dc, outer, 4, step, ink);
+            dc.DrawGeometry(Paint.Brush(colors.Ink, 0.24), null, Shapes.StairsClip(Rect.Offset(outer, drop, drop), 4, step));
+            Shapes.Stairs(dc, outer, 4, step, Paint.Mix(colors.Desk, colors.Ink, 0.7));
+            Shapes.Stairs(dc, Paint.Inset(outer, step), 3, step, Paint.Mix(colors.Desk, Colors.White, 0.68));
         }
     }
 
@@ -432,11 +434,30 @@ sealed class TitleStripes(Theme theme) : FrameworkElement
         dc.DrawRectangle(Paint.Brush(theme.Colors.Desk), null, new Rect(RenderSize));
         if (!theme.IsPixel) return;
         var dpi = Paint.Dpi(this);
-        for (var y = 10; y < ActualHeight - 10; y += 4)
-            dc.DrawRectangle(Paint.Brush(theme.Colors.Ink), null, new Rect(0, Paint.Snap(y, dpi), ActualWidth, Paint.Snap(2, dpi)));
-        if (theme.Frame is not { Glyph: { } rows } frame) return;
         var spot = Shapes.Ornament(theme, new Rect(RenderSize));
-        dc.DrawRectangle(Paint.Brush(theme.Colors.Desk), null, new Rect(Paint.Snap(spot.Left, dpi), 0, spot.Width, ActualHeight));
+        var center = spot.Left + spot.Width / 2;
+        var mid = ActualHeight / 2;
+        void Block(double x, double y, double width, double height, Brush brush) =>
+            dc.DrawRectangle(brush, null, new Rect(new Point(Paint.Snap(x, dpi), Paint.Snap(y, dpi)),
+                new Point(Paint.Snap(x + width, dpi), Paint.Snap(y + height, dpi))));
+
+        // Two fine etched lines stop short of the stamp and the title bar controls.
+        var start = ActualWidth <= 430 ? 116.0 : 18.0;
+        var end = ActualWidth - (ActualWidth <= 430 ? 116 : 50);
+        foreach (var (left, right) in new[] { (start, center - 26), (center + 26, end) })
+        {
+            if (right <= left) continue;
+            Block(left, mid - 2, right - left, 1, Paint.Brush(theme.Colors.Ink, 0.23));
+            Block(left, mid + 1, right - left, 1, Paint.Brush(Colors.White, 0.6));
+        }
+        if (theme.Frame is not { Glyph: { } rows } frame) return;
+        var star = Paint.Mix(theme.Colors.Desk, theme.Colors.Ink, 0.54);
+        foreach (var x in new[] { center - 20, center + 20 })
+        {
+            Block(x - 3, mid - 1, 6, 2, Paint.Brush(star));
+            Block(x - 1, mid - 3, 2, 6, Paint.Brush(star));
+            Block(x - 1, mid - 1, 2, 2, Paint.Brush(Colors.White));
+        }
         double X(int i) => Paint.Snap(spot.Left + 7 + 2 * i, dpi);
         double Y(int i) => Paint.Snap((ActualHeight - 18) / 2 + 2 * i, dpi);
         for (var y = 0; y < rows.Length; y++)

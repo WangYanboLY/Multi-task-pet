@@ -43,6 +43,11 @@ struct PixelBox: Shape {
         }
         return path
     }
+
+    /// Tint over an opaque base so the border never takes on the desktop color.
+    func tinted(_ base: Color, with color: Color, opacity: Double) -> some View {
+        fill(base).overlay { fill(color.opacity(opacity)) }
+    }
 }
 
 private struct PanelFrame: ViewModifier {
@@ -56,12 +61,12 @@ private struct PanelFrame: ViewModifier {
         content.background {
             if theme.style == .pixel {
                 ZStack {
-                    if lifted { PixelBox().fill(theme.colors.ink).offset(x: depth, y: depth) }
-                    PixelBox().fill(theme.colors.ink)
+                    if lifted { PixelBox().fill(theme.colors.ink.opacity(0.28)).offset(x: depth, y: depth) }
+                    PixelBox().tinted(theme.colors.desk, with: theme.colors.ink, opacity: 0.67)
                     PixelBox().fill(fill).padding(2)
                 }
             } else {
-                let box = PanelBox(theme.style, role), outline = theme.outline(role)
+                let box = PanelBox(theme.style, role, themeID: theme.id), outline = theme.outline(role)
                 ZStack {
                     if lifted { box.fill(theme.colors.ink.opacity(0.1)).offset(y: depth) }
                     box.fill(fill)
@@ -86,7 +91,7 @@ struct PanelRule: View {
 
     var body: some View {
         Rectangle()
-            .fill(theme.colors.ink.opacity(faint ? 0.13 : (theme.style == .pixel ? 1 : 0)))
+            .fill(theme.colors.ink.opacity(faint ? 0.13 : (theme.style == .pixel ? 0.35 : 0)))
             .frame(height: theme.style == .pixel ? 2 : 1)
     }
 }
@@ -156,13 +161,13 @@ struct TabBackground: View {
     var body: some View {
         if theme.style == .pixel {
             ZStack {
-                PixelBox().fill(theme.colors.ink)
+                PixelBox().tinted(theme.colors.desk, with: theme.colors.ink, opacity: 0.67)
                 PixelBox().fill(selected ? theme.colors.paper : theme.colors.desk).padding(2)
             }
             .padding(.bottom, -6)
             .clipped()
         } else {
-            PanelBox(theme.style)
+            PanelBox(theme.style, themeID: theme.id)
                 .fill(theme.colors.paper.opacity(selected ? 1 : 0.45))
                 .padding(.bottom, -14)
                 .clipped()
@@ -268,11 +273,12 @@ struct PanelWindow<Content: View>: View {
                     .clipShape(PixelBox(steps: 2))
                     .padding(4)
                     .background {
-                        PixelBox(steps: 4).fill(theme.colors.ink).offset(x: Self.margin, y: Self.margin)
-                        PixelBox(steps: 4).fill(theme.colors.ink)
+                        PixelBox(steps: 4).fill(theme.colors.ink.opacity(0.24)).offset(x: 4, y: 4)
+                        PixelBox(steps: 4).tinted(theme.colors.desk, with: theme.colors.ink, opacity: 0.70)
+                        PixelBox(steps: 3).tinted(theme.colors.desk, with: .white, opacity: 0.68).padding(2)
                     }
             } else {
-                let box = PanelBox(theme.style, .window, isNai: theme.id == "nai", motif: theme.frame?.motif)
+                let box = PanelBox(theme.style, .window, themeID: theme.id, motif: theme.frame?.motif)
                 let outline = theme.outline(.window)
                 content
                     .background(theme.colors.desk)
@@ -295,17 +301,25 @@ struct PanelTitleBar: View {
     var body: some View {
         Canvas { context, size in
             guard theme.style == .pixel else { return }
-            var marks = Path()
-            for y in stride(from: 10, to: size.height - 10, by: 4) {
-                marks.addRect(CGRect(x: 0, y: y, width: size.width, height: 2))
-            }
-            context.fill(marks, with: .color(theme.colors.ink))
-            guard let frame = theme.frame, let rows = frame.glyph else { return }
-            // The dashboard's bitmap title extends to x=245; keep the stamp beyond it.
-            let x = max(270, (size.width * 0.56).rounded()), y = (size.height / 2).rounded()
-            let gap = CGRect(x: x - 16, y: 0, width: 32, height: size.height)
-            context.fill(Path(gap), with: .color(frame.desk))
+            let dashboard = size.width <= 430
+            let x = (size.width * (dashboard ? 0.5 : 0.56)).rounded(), y = (size.height / 2).rounded()
+            let start: CGFloat = dashboard ? 116 : 18
+            let end = size.width - (dashboard ? 116 : 50)
             let pixel = FillStyle(antialiased: false)
+            let ink = theme.colors.ink
+            for (left, right) in [(start, x - 26), (x + 26, end)] where right > left {
+                let bar = CGRect(x: left, y: y - 2, width: right - left, height: 1)
+                context.fill(Path(bar), with: .color(ink.opacity(0.23)), style: pixel)
+                context.fill(Path(bar.offsetBy(dx: 0, dy: 3)), with: .color(.white.opacity(0.6)), style: pixel)
+            }
+            guard let frame = theme.frame, let rows = frame.glyph else { return }
+            for center in [x - 20, x + 20] {
+                var star = Path()
+                star.addRect(CGRect(x: center - 3, y: y - 1, width: 6, height: 2))
+                star.addRect(CGRect(x: center - 1, y: y - 3, width: 2, height: 6))
+                context.fill(star, with: .color(ink.opacity(0.54)), style: pixel)
+                context.fill(Path(CGRect(x: center - 1, y: y - 1, width: 2, height: 2)), with: .color(.white), style: pixel)
+            }
             for (row, line) in rows.enumerated() {
                 for (column, mark) in line.enumerated() where mark == "#" || mark == "+" {
                     let cell = CGRect(x: x - 9 + CGFloat(2 * column), y: y - 9 + CGFloat(2 * row),

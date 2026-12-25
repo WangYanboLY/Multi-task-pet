@@ -23,6 +23,14 @@ struct Pet: Identifiable {
     let id: String
     let name: String
     let art: Art
+
+    var usesOwnArtwork: Bool {
+        switch art {
+        case .pixel: return false
+        case .pictures(let pictures): return pictures.isSticker
+        case .status: return true
+        }
+    }
 }
 
 /// One pet in any style, standing on the same ground. The frame is 120 x 90 at scale 1.
@@ -32,6 +40,7 @@ struct PetFigure: View {
     var pose = PetPose()
     var status: TaskIcon = .active
     var animate = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -39,6 +48,21 @@ struct PetFigure: View {
             case .pixel(let skin):
                 MorphingPet(skin: skin, pixel: 3.5 * scale, edge: max(scale, 0.5), pose: pose)
                     .offset(x: 3 * scale, y: 3.5 * scale)
+            case .pictures(let pictures) where pictures.isSticker:
+                Group {
+                    if animate, !reduceMotion, let clip = pictures.clip {
+                        StatusPlayer(image: clip, idle: false)
+                    } else if pictures.circular {
+                        Image(nsImage: pictures.image(for: PetPose()))
+                            .resizable().interpolation(.high).scaledToFit().clipShape(Circle())
+                    } else {
+                        Image(nsImage: pictures.image(for: PetPose()))
+                            .resizable().interpolation(.high).scaledToFit()
+                    }
+                }
+                .allowsHitTesting(false)
+                .frame(width: 114 * scale, height: 82 * scale, alignment: .bottom)
+                .offset(x: -1 * scale, y: 3 * scale)
             case .pictures(let pictures):
                 Image(nsImage: pictures.image(for: pose))
                     .resizable()
@@ -57,7 +81,7 @@ struct PetFigure: View {
     }
 }
 
-/// Each preview plays independently of the desktop and dashboard status.
+/// Each preview plays independently of the desktop status.
 struct TaskPicture: View {
     let icons: TaskIcons
     let status: TaskIcon

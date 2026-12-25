@@ -44,7 +44,7 @@ struct DashboardView: View {
         let overview = Overview(store: store, inbox: inbox, resolutions: resolutions)
         PanelWindow(theme: theme) {
             VStack(spacing: 0) {
-                titleBar(overview)
+                titleBar
                 laneBar(overview)
                 sourceTabs(overview)
                 Group {
@@ -70,25 +70,15 @@ struct DashboardView: View {
 
     // MARK: Header
 
-    private func titleBar(_ overview: Overview) -> some View {
+    private var titleBar: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Button(action: onChangeLook) {
-                    PetFigure(pet: look.pet, scale: theme.style == .pixel ? 0.36 : 0.42,
-                              status: overview.taskIcon, animate: true)
-                        .frame(width: theme.style == .pixel ? 43 : 32)
-                        .contentShape(Rectangle())
-                }
-                    .buttonStyle(.plain)
-                    .help("换皮肤和主题")
-                    .accessibilityLabel("换皮肤和主题")
-                PanelText("Agent Pet", bold: true, scale: 2)
-                    .foregroundStyle(colors.ink)
+            // The decoration doubles as the picker shortcut. Keep the action buttons separate.
+            Button(action: onChangeLook) {
+                Color.clear.contentShape(Rectangle())
             }
-            .padding(.horizontal, 8)
-            .frame(maxHeight: .infinity)
-            .background(colors.desk)
-            Spacer()
+            .buttonStyle(.plain)
+            .accessibilityLabel("换皮肤和主题")
+            .help("换皮肤和主题")
             Button { store.reload() } label: { PanelIcon(.refresh).frame(width: 26, height: 26) }
                 .help("立即刷新")
             Button(action: onClose) { PanelIcon(.close).frame(width: 26, height: 26) }
@@ -338,8 +328,8 @@ struct DashboardView: View {
             }
             if !feedback.isEmpty { PanelText(feedback).foregroundStyle(colors.ink) }
         }
-        // Keep the input and button inside the folded corner and the curved lower rim.
-        .padding(theme.style == .pencil || theme.id == "nai"
+        // Inset the composer to clear the folded corner or curved lower rim.
+        .padding(theme.style == .pencil || theme.id == "nai" || theme.id == "otto"
                  ? EdgeInsets(top: 11, leading: 20, bottom: 16, trailing: 22)
                  : EdgeInsets(top: 11, leading: 12, bottom: 11, trailing: 14))
     }

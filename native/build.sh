@@ -39,8 +39,8 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundleURLSchemes</key><array><string>agentpet</string></array>
     <key>CFBundleTypeRole</key><string>Viewer</string>
   </dict></array>
-  <key>CFBundleShortVersionString</key><string>0.10.11</string>
-  <key>CFBundleVersion</key><string>38</string>
+  <key>CFBundleShortVersionString</key><string>0.10.12</string>
+  <key>CFBundleVersion</key><string>39</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
@@ -124,8 +124,8 @@ build_notification_helper() {
     <key>CFBundleURLSchemes</key><array><string>$scheme</string></array>
     <key>CFBundleTypeRole</key><string>Viewer</string>
   </dict></array>
-  <key>CFBundleShortVersionString</key><string>0.10.11</string>
-  <key>CFBundleVersion</key><string>38</string>
+  <key>CFBundleShortVersionString</key><string>0.10.12</string>
+  <key>CFBundleVersion</key><string>39</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>

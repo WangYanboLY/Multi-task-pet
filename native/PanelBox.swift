@@ -1,8 +1,8 @@
 import SwiftUI
 
-// Center the decoration between the title and the actions on the narrower dashboard.
+// The dashboard has no title. Only the wider chooser needs space for the pet's name.
 private func trimCenter(_ width: CGFloat) -> CGFloat {
-    width * (width < 460 ? 0.585 : 0.56)
+    width * (width <= 430 ? 0.5 : 0.56)
 }
 
 /// One outline for the window clip, its border and the controls inside.
@@ -11,12 +11,12 @@ struct PanelBox: InsettableShape {
 
     let style: PanelTheme.Style
     let role: Role
-    private let isNai: Bool
+    private let themeID: String?
     private let motif: String?
     private var inset: CGFloat = 0
 
-    init(_ style: PanelTheme.Style, _ role: Role = .card, isNai: Bool = false, motif: String? = nil) {
-        self.isNai = isNai
+    init(_ style: PanelTheme.Style, _ role: Role = .card, themeID: String? = nil, motif: String? = nil) {
+        self.themeID = themeID
         self.motif = motif
         self.style = style
         self.role = role
@@ -50,7 +50,11 @@ struct PanelBox: InsettableShape {
         case .pencil:
             return role == .window ? Self.sketchbook(rect, inset: inset) : Self.rounded(rect, radius: size(0, 13, 10))
         case .honey:
-            if role == .window { return isNai ? Self.dome(rect) : Self.storefront(rect, inset: inset) }
+            if role == .window {
+                if themeID == "nai" { return Self.dome(rect) }
+                return Self.roundedWindow(rect, inset: inset, handheld: themeID == "otto")
+            }
+            if themeID == "otto" { return Self.rounded(rect, radius: size(0, 12, 8)) }
             return Self.rounded(rect, radius: size(0, 18, rect.height))
         case .jade:
             switch role {
@@ -116,7 +120,7 @@ struct PanelBox: InsettableShape {
         let c = trimCenter(w)
         func p(_ a: CGFloat, _ b: CGFloat) -> CGPoint { CGPoint(x: x + a, y: y + b) }
         return Path { path in
-            path.move(to: p(31, 6))
+            path.move(to: p(32, 6))
             path.addQuadCurve(to: p(c - 57, 6), control: p(c * 0.43, 4))
             func crest(_ left: CGFloat, _ mid: CGFloat, _ right: CGFloat, _ rise: CGFloat, _ flat: CGFloat) {
                 path.addLine(to: p(c + left, 6))
@@ -138,14 +142,14 @@ struct PanelBox: InsettableShape {
             default: ears(57, 44, 29)
             }
             path.addLine(to: p(c + 57, 6))
-            path.addQuadCurve(to: p(w - 31, 6), control: p(w * 0.82, 8))
-            path.addQuadCurve(to: p(w, 37), control: p(w, 6))
-            path.addQuadCurve(to: p(w, h - 36), control: p(w - 3, h * 0.49))
-            path.addQuadCurve(to: p(w - 36, h), control: p(w, h))
-            path.addQuadCurve(to: p(36, h), control: p(w * 0.48, h - 3))
-            path.addQuadCurve(to: p(0, h - 36), control: p(0, h))
-            path.addQuadCurve(to: p(0, 37), control: p(2, h * 0.54))
-            path.addQuadCurve(to: p(31, 6), control: p(0, 6))
+            path.addQuadCurve(to: p(w - 32, 6), control: p(w * 0.82, 8))
+            path.addCurve(to: p(w, 38), control1: p(w - 10, 6), control2: p(w, 16))
+            path.addQuadCurve(to: p(w, h - 38), control: p(w - 3, h * 0.49))
+            path.addCurve(to: p(w - 38, h), control1: p(w, h - 13), control2: p(w - 13, h))
+            path.addQuadCurve(to: p(38, h), control: p(w * 0.48, h - 3))
+            path.addCurve(to: p(0, h - 38), control1: p(13, h), control2: p(0, h - 13))
+            path.addQuadCurve(to: p(0, 38), control: p(2, h * 0.54))
+            path.addCurve(to: p(32, 6), control1: p(0, 16), control2: p(10, 6))
             path.closeSubpath()
         }
     }
@@ -183,7 +187,7 @@ struct PanelBox: InsettableShape {
 
     /// The crest and the soft corners are part of the window silhouette.
     private static func dome(_ r: CGRect) -> Path {
-        let w = r.width, h = r.height, c = w * 0.56
+        let w = r.width, h = r.height, c = trimCenter(w)
         guard w >= 240, h >= 110 else { return rounded(r, radius: 15) }
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x, y: r.minY + y) }
         return Path { path in
@@ -203,14 +207,15 @@ struct PanelBox: InsettableShape {
         }
     }
 
-    private static func storefront(_ r: CGRect, inset: CGFloat) -> Path {
-        let top = max(0, min(24 - inset, min(r.width, r.height) / 2))
-        let bottom = max(0, min(32 - inset, min(r.width, r.height) / 2))
+    private static func roundedWindow(_ r: CGRect, inset: CGFloat, handheld: Bool) -> Path {
+        let top = max(0, min((handheld ? 22 : 24) - inset, min(r.width, r.height) / 2))
+        let bottom = max(0, min((handheld ? 38 : 32) - inset, min(r.width, r.height) / 2))
+        let left = handheld ? top : bottom
         return Path { path in
             path.move(to: CGPoint(x: r.minX + top, y: r.minY))
             for (x, y, radius, start) in [(r.maxX - top, r.minY + top, top, -90.0),
                                           (r.maxX - bottom, r.maxY - bottom, bottom, 0),
-                                          (r.minX + bottom, r.maxY - bottom, bottom, 90),
+                                          (r.minX + left, r.maxY - left, left, 90),
                                           (r.minX + top, r.minY + top, top, 180)] {
                 path.addArc(center: CGPoint(x: x, y: y), radius: radius, startAngle: .degrees(start),
                             endAngle: .degrees(start + 90), clockwise: false)
@@ -266,16 +271,21 @@ struct PanelBox: InsettableShape {
 extension PanelTheme {
     var titleInset: CGFloat {
         if id == "nai" { return 10 }
-        if style == .pencil { return 4 }
+        if style == .pencil || id == "otto" { return 4 }
         return style == .ink || style == .honey ? 6 : 0
     }
 
     func outline(_ role: PanelBox.Role) -> (color: Color, width: CGFloat) {
         switch style {
         case .pixel: return (colors.ink, role == .window ? 2.4 : 1.6)
-        case .ink: return (colors.ink, role == .window ? 2.2 : 1.35)
+        case .ink: return role == .window ? (colors.ink.opacity(0.86), 2) : (colors.ink, 1.35)
         case .pencil: return (Color(hex: 0x557F73).opacity(role == .window ? 1 : 0.56), role == .window ? 1.6 : 1.15)
-        case .honey: return (role == .window ? colors.ink : Color(hex: 0xBC8248), role == .window ? 2 : 1.2)
+        case .honey:
+            if id == "nai", role == .window { return (Color(hex: 0xA66433), 1.9) }
+            if id == "otto" {
+                return role == .window ? (Color(hex: 0x48637D), 1.9) : (Color(hex: 0x7C97AF), 1.15)
+            }
+            return (role == .window ? colors.ink : Color(hex: 0xBC8248), role == .window ? 2 : 1.2)
         case .jade: return (role == .window ? colors.ink.opacity(0.7) : Color(hex: 0x8DB394), role == .window ? 1.5 : 1.1)
         case .tech: return (colors.ink.opacity(role == .window ? 1 : 0.32), role == .window ? 1.6 : 1.1)
         }
@@ -293,7 +303,11 @@ struct PanelTrim: View {
         case .pencil: Canvas { context, size in sketchbook(&context, size) }
         case .honey:
             Canvas { context, size in
-                if theme.id == "nai" { dome(&context, size) } else { storefront(&context, size) }
+                switch theme.id {
+                case "nai": dome(&context, size)
+                case "otto": handheld(&context, size)
+                default: storefront(&context, size)
+                }
             }
         case .jade:
             ZStack(alignment: .top) {
@@ -316,6 +330,8 @@ struct PanelTrim: View {
     }
 
     private func linePet(_ draw: inout GraphicsContext, _ size: CGSize) {
+        let rim = PanelBox(.ink, .window, motif: theme.frame?.motif).inset(by: 3.5)
+        draw.stroke(rim.path(in: CGRect(origin: .zero, size: size)), with: .color(.white.opacity(0.72)), lineWidth: 1.6)
         draw.translateBy(x: trimCenter(size.width), y: 0)
         let motif = theme.frame?.motif ?? "cat"
         let ink = theme.colors.ink, accent = theme.frame?.accent ?? Color(hex: 0xF6A4A0)
@@ -324,6 +340,8 @@ struct PanelTrim: View {
             func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: side * x, y: y) }
             draw.dot(p(10, 20), 1.8, 2.4, ink)
             draw.dot(p(20, 24), 4, 2, Color(hex: 0xF39898))
+            draw.dot(CGPoint(x: side * 10 - 0.45, y: 19.25), 0.68, 0.68, .white)
+            draw.dot(CGPoint(x: side * 20 - 1, y: 23.35), 0.95, 0.55, .white)
             switch motif {
             case "cat": draw.dot(p(43, 5.5), 5, 2.6, accent)
             case "bunny": draw.dot(p(21, 8.5), 2.8, 6, accent)
@@ -478,6 +496,8 @@ struct PanelTrim: View {
 
     private func sketchbook(_ draw: inout GraphicsContext, _ size: CGSize) {
         let w = size.width, h = size.height, mint = Color(hex: 0x557F73)
+        let rim = PanelBox(.pencil, .window).inset(by: 3.4)
+        draw.stroke(rim.path(in: CGRect(origin: .zero, size: size)), with: .color(.white.opacity(0.85)), lineWidth: 1.1)
         let seam = Path(roundedRect: CGRect(x: 6.5, y: 6.5, width: w - 13, height: h - 13), cornerRadius: 17)
         draw.stroke(seam, with: .color(mint.opacity(0.42)),
                     style: StrokeStyle(lineWidth: 0.95, lineCap: .round, dash: [3, 4.5]))
@@ -485,8 +505,12 @@ struct PanelTrim: View {
         fold.move(to: CGPoint(x: w - 19, y: h - 3.2))
         fold.addQuadCurve(to: CGPoint(x: w - 3.2, y: h - 19), control: CGPoint(x: w - 23, y: h - 23))
         fold.closeSubpath()
-        draw.fill(fold, with: .color(Color(hex: 0xBDE3D2)))
+        draw.fill(fold, with: .color(theme.colors.desk))
         draw.stroke(fold, with: .color(mint), style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+        var crease = Path()
+        crease.move(to: CGPoint(x: w - 17, y: h - 10))
+        crease.addQuadCurve(to: CGPoint(x: w - 10, y: h - 17), control: CGPoint(x: w - 17, y: h - 17))
+        draw.stroke(crease, with: .color(.white), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
 
         // Keep the same pencil tip and paper fold as the drawing changes.
         draw.translateBy(x: trimCenter(w), y: 0)
@@ -525,12 +549,17 @@ struct PanelTrim: View {
     }
 
     private func dome(_ draw: inout GraphicsContext, _ size: CGSize) {
-        var rim = draw
-        rim.clip(to: Path(CGRect(x: 0, y: 60, width: size.width, height: size.height)))
-        let box = PanelBox(.honey, .window, isNai: true).inset(by: 4)
-        rim.stroke(box.path(in: CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0xF7C467)), lineWidth: 3.2)
-        draw.translateBy(x: size.width * 0.56, y: 0)
+        let box = PanelBox(.honey, .window, themeID: "nai")
+        let bounds = CGRect(origin: .zero, size: size)
+        draw.stroke(box.inset(by: 3.8).path(in: bounds), with: .color(Color(hex: 0xFFD466)), lineWidth: 4)
+        draw.stroke(box.inset(by: 3).path(in: bounds), with: .color(Color(hex: 0xFFF9DB)), lineWidth: 1.7)
+        draw.translateBy(x: trimCenter(size.width), y: 0)
         let ink = theme.colors.ink
+        var glint = Path()
+        glint.move(to: CGPoint(x: -17, y: 10))
+        glint.addQuadCurve(to: CGPoint(x: -7, y: 8.1), control: CGPoint(x: -11, y: 7.8))
+        draw.stroke(glint, with: .color(.white.opacity(0.8)), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+        draw.dot(CGPoint(x: -3, y: 8), 1.15, 1.15, .white.opacity(0.8))
         var ledge = Path()
         ledge.move(to: CGPoint(x: -42, y: 37))
         ledge.addQuadCurve(to: CGPoint(x: 42, y: 37), control: CGPoint(x: 0, y: 33))
@@ -541,10 +570,12 @@ struct PanelTrim: View {
             draw.dot(p(13, 19), 4.3, 5, Color(hex: 0x81B65B))
             draw.dot(p(12.7, 19), 2.95, 3.7, Color(hex: 0x282B1F))
             draw.dot(CGPoint(x: side * 12.7 - 1, y: 17.4), 1.25, 1.25, .white)
+            draw.dot(CGPoint(x: side * 12.7 + 1.55, y: 20.7), 0.56, 0.56, .white)
             draw.dot(p(23, 25), 4.6, 2.1, Color(hex: 0xFFA073))
+            draw.dot(p(22, 24.6), 1.1, 1.1, .white.opacity(0.8))
             draw.dot(p(27, 35), 8.7, 6.7, ink)
-            draw.dot(p(27, 35), 7.2, 5.2, Color(hex: 0xFFCF54))
-            draw.dot(p(27, 33), 4.4, 1.6, Color(hex: 0xFFE894))
+            draw.dot(p(27, 35), 7.2, 5.2, Color(hex: 0xFFCA48))
+            draw.dot(p(27, 33), 4.4, 1.6, Color(hex: 0xFFF2AC))
             var toes = Path()
             for x: CGFloat in [25, 29] {
                 toes.move(to: p(x, 40))
@@ -556,6 +587,32 @@ struct PanelTrim: View {
         smile.move(to: CGPoint(x: -4.7, y: 25))
         smile.addQuadCurve(to: CGPoint(x: 4.7, y: 25), control: CGPoint(x: 0, y: 28.8))
         draw.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
+    }
+
+    /// A small direction pad, speaker grille and two buttons on the handheld casing.
+    private func handheld(_ draw: inout GraphicsContext, _ size: CGSize) {
+        let rim = PanelBox(.honey, .window, themeID: "otto").inset(by: 3.6)
+        draw.stroke(rim.path(in: CGRect(origin: .zero, size: size)), with: .color(.white.opacity(0.82)), lineWidth: 1.5)
+        draw.translateBy(x: trimCenter(size.width), y: 25)
+        let pad = Color(hex: 0x49647D)
+        for bar in [CGRect(x: -36.5, y: -3, width: 17, height: 6),
+                    CGRect(x: -31, y: -8.5, width: 6, height: 17)] {
+            draw.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(pad))
+        }
+        draw.dot(CGPoint(x: -28, y: 0), 2, 2, Color(hex: 0x7394AE))
+        let slot = Path(roundedRect: CGRect(x: -1.2, y: -5, width: 2.4, height: 10), cornerRadius: 1.2)
+        for x: CGFloat in [-7.5, -2.5, 2.5, 7.5] {
+            var grille = draw
+            grille.translateBy(x: x, y: 0)
+            grille.rotate(by: .degrees(14))
+            grille.fill(slot, with: .color(Color(hex: 0x819DB4)))
+        }
+        for (center, paint) in [(CGPoint(x: 22, y: 3), Color(hex: 0x79AACB)),
+                                (CGPoint(x: 34, y: -3), Color(hex: 0xEE8E84))] {
+            draw.dot(center, 5.9, 5.9, Color(hex: 0x48637D))
+            draw.dot(center, 4.7, 4.7, paint)
+            draw.dot(CGPoint(x: center.x - 1.4, y: center.y - 1.8), 1.1, 1.1, .white.opacity(0.8))
+        }
     }
 
     private func storefront(_ draw: inout GraphicsContext, _ size: CGSize) {

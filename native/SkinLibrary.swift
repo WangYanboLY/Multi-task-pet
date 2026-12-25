@@ -79,12 +79,31 @@ struct PetPictures {
     private let files: [String: URL]
     private static let loaded = NSCache<NSURL, NSImage>()
 
-    init?(folder: URL) {
+    let isSticker: Bool
+    let circular: Bool
+    private let clipURL: URL?
+
+    init?(folder: URL, isSticker: Bool = false, circular: Bool = false) {
+        self.isSticker = isSticker
+        self.circular = circular
+        let gif = folder.appendingPathComponent("idle.gif")
+        clipURL = isSticker && FileManager.default.fileExists(atPath: gif.path) ? gif : nil
         files = Dictionary(uniqueKeysWithValues: ["idle", "blink", "sleep", "hop"].compactMap { name in
             let file = folder.appendingPathComponent(name + ".png")
             return FileManager.default.fileExists(atPath: file.path) ? (name, file) : nil
         })
         if files["idle"] == nil { return nil }
+    }
+
+    // Only decode the bundled sticker when visible and motion is enabled.
+    var clip: NSImage? {
+        guard let url = clipURL else { return nil }
+        if let image = Self.loaded.object(forKey: url as NSURL) { return image }
+        guard let image = NSImage(contentsOf: url),
+              let rep = image.representations.first as? NSBitmapImageRep,
+              let frames = rep.value(forProperty: .frameCount) as? Int, frames > 1 else { return nil }
+        Self.loaded.setObject(image, forKey: url as NSURL, cost: Int(image.size.width * image.size.height) * 4 * frames)
+        return image
     }
 
     func image(for pose: PetPose) -> NSImage {
@@ -135,7 +154,8 @@ enum SkinLibrary {
                     return TaskIcons(folder: path, bounds: pet.iconBounds)
                         .map { Pet(id: pet.id, name: pet.name, art: .status($0)) }
                 }
-                return PetPictures(folder: path)
+                return PetPictures(folder: path, isSticker: theme.id == "otto",
+                                   circular: theme.id == "otto" && pet.id == "log")
                     .map { Pet(id: pet.id, name: pet.name, art: .pictures($0)) }
             }
             return pets.isEmpty ? nil : PanelTheme(id: theme.id, name: theme.name, style: theme.shape, colors: theme.colors, pets: pets)

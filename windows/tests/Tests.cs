@@ -108,16 +108,81 @@ static class Tests
         Check(font["给"].Runs.Length > 10 && font["A"].Runs.Length > 5 && PixelFont.For(1.5).Height == 24, "bitmap lettering is available");
 
         var all = Themes.All();
-        Check(all.Select(theme => theme.Id).Take(3).SequenceEqual(new[] { "pixel", "line", "pencil" }),
-            "the three core themes stay available");
-        foreach (var theme in all.Where(theme => theme.Id != "nai"))
+        Check(all.Select(theme => theme.Id).SequenceEqual(new[] { "pixel", "line", "pencil", "nai", "otto" })
+            && all.Select(theme => theme.Pets.Count).SequenceEqual(new[] { 24, 9, 9, 1, 4 }),
+            "the five bundled tabs appear in order, with all 47 pets");
+        foreach (var theme in all.Where(theme => theme.Id is "pixel" or "line" or "pencil"))
         {
             var isComplete = theme.Pets.All(pet => pet is PixelPet { Awake.Count: > 0 }
                 || pet is PicturePet pictures && new[] { new Pose(), new Pose { Asleep = true }, new Pose { Happy = true } }.Select(pictures.For).Distinct().Count(picture => picture != null) == 3);
             Check(isComplete && theme.Pets.Count >= 9, $"{theme.Name}: all {theme.Pets.Count} pets have their pictures");
         }
         StatusIcons(all);
+        SavedPencil();
+        OttoFiles(all.Single(theme => theme.Id == "otto"));
         Directory.Delete(folder, true);
+    }
+
+    static void SavedPencil()
+    {
+        var path = Storage.PathOf("look.json");
+        try
+        {
+            File.WriteAllText(path, """{"theme":"pencil","pets":{"pencil":"shiba","line":"bunny"}}""");
+            var look = new Look();
+            Check(look.Theme.Id == "pencil" && look.Pet.Id == "shiba", "a saved pencil theme reopens the user's pencil pet");
+            look.Refresh();
+            Check(look.Theme.Id == "pencil" && look.PanelTheme.Frame?.Motif == "shiba", "refresh preserves that pet and its frame");
+        }
+        finally { File.Delete(path); }
+    }
+
+    static void OttoFiles(Theme theme)
+    {
+        Check(theme is { Name: "OTTO", Shape: Shape.Honey }
+            && theme.Pets.Select(pet => pet.Id).SequenceEqual(new[] { "otto", "log", "daoli", "chestnut" })
+            && theme.Pets.All(pet => pet is MediaPet), "OTTO has four separately selectable pets in order");
+        var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skins", "otto");
+        var sources = File.ReadAllText(Path.Combine(root, "sources.json"));
+        using var sha = SHA256.Create();
+        bool Matches(string path) => sources.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant());
+        foreach (var pet in theme.Pets.OfType<MediaPet>())
+        {
+            var folder = Path.Combine(root, pet.Id);
+            using var file = File.OpenRead(Path.Combine(folder, "idle.png"));
+            var original = BitmapFrame.Create(file, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            Check(Matches(file.Name) && pet.Still.IsFrozen && pet.Still.PixelWidth == original.PixelWidth && pet.Still.PixelHeight == original.PixelHeight
+                && Pixels(pet.Still).SequenceEqual(Pixels(original)), $"{pet.Name} keeps all original PNG pixels");
+            var gif = pet.Animation(true);
+            Check((gif != null) == (pet.Id == "daoli") && pet.Animation(false) == null
+                && (pet.Clock() != null) == (pet.Id == "daoli" && SystemParameters.ClientAreaAnimation),
+                $"{pet.Name} respects the bundled media and Windows motion preference");
+            if (pet.Id != "daoli" || gif == null) continue;
+            using var source = File.OpenRead(Path.Combine(folder, "idle.gif"));
+            var decoder = new GifBitmapDecoder(source, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
+            var keys = gif.KeyFrames.Cast<ObjectKeyFrame>().ToArray();
+            var duration = TimeSpan.Zero;
+            var timing = keys.Length == decoder.Frames.Count;
+            for (var i = 0; timing && i < keys.Length; i++)
+            {
+                timing = keys[i] is DiscreteObjectKeyFrame && keys[i].KeyTime.TimeSpan == duration;
+                var data = (BitmapMetadata)decoder.Frames[i].Metadata;
+                duration += TimeSpan.FromMilliseconds(10 * Convert.ToInt32(data.GetQuery("/grctlext/Delay")));
+            }
+            Check(Matches(source.Name) && timing && gif.Duration == duration && gif.IsFrozen && gif.RepeatBehavior == RepeatBehavior.Forever,
+                "the bundled daoli GIF matches the recorded source and keeps each frame delay");
+            var first = Pixels((BitmapSource)keys[0].Value);
+            Check(keys.Skip(1).Any(key => !Pixels((BitmapSource)key.Value).SequenceEqual(first)), "daoli decodes into distinct frames");
+            var missing = new MediaPet(pet.Still, Storage.PathOf("missing.gif"));
+            Check(missing.Animation(true) == null && missing.Still == pet.Still, "an unavailable loop keeps the original still");
+        }
+
+        static byte[] Pixels(BitmapSource image)
+        {
+            var pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
+            new FormatConvertedBitmap(image, PixelFormats.Pbgra32, null, 0).CopyPixels(pixels, image.PixelWidth * 4, 0);
+            return pixels;
+        }
     }
 
     /// <summary>What counts as a new answer and how long it shows, on a clock that only moves when told to.</summary>
@@ -310,6 +375,7 @@ static class Tests
         store.Look.Changed += dashboard.Dress;
         var picker = new LookPicker(store.Look);
         foreach (var theme in store.Look.Themes) Render(theme, theme.Id);
+        OttoChoices(store, dashboard, picker, folder);
 
         // Below the tabs, only the four pictures are visible.
         var tasks = store.Look.Themes.Single(theme => theme.Id == "nai");
@@ -329,23 +395,19 @@ static class Tests
             "the picker shows running, attention, answers and quiet in order");
         Check(picker.ActualHeight is > 250 and < 270, $"the task page is only as tall as its row, {picker.ActualHeight:0}");
 
-        // The portrait in the title follows the pet, even while nothing else in the panel changes.
-        ImageSource Portrait() => Parts(dashboard).OfType<Image>().First().Source;
+        BitmapSource Current() => icons.Select(store.Overview, store.Reaction.Active);
         dashboard.Show(Lane.Answers);
         Save(dashboard, 1, folder, "nai-unread");
         Save(new PetView(store), 1, folder, "nai-unread-pet");
-        Check(store.Overview.Count(Lane.Answers) > 0 && Portrait() == icons.Attention, "attention wins over work and older unread answers");
+        Check(store.Overview.Count(Lane.Answers) > 0 && Current() == icons.Attention, "attention wins over work and older unread answers");
         store.Reaction.Observe([new AgentTask { Id = "codex:new", Source = "Codex", Lane = "answers", AnswerRevision = "1" }], DateTimeOffset.Now, true, true, _ => true);
-        dashboard.RefreshPortrait();
-        Check(Portrait() == icons.Answers, "a new answer reaches the title at once");
+        Check(Current() == icons.Answers, "the desktop reacts to a new answer at once");
         Save(dashboard, 1, folder, "nai-new-answer");
         Save(new PetView(store), 1, folder, "nai-new-answer-pet");
         clock = TimeSpan.FromMilliseconds(2999);
-        dashboard.RefreshPortrait();
-        Check(Portrait() == icons.Answers, "the panel still shows the answer at 2,999 ms");
+        Check(Current() == icons.Answers, "the desktop still shows the answer at 2,999 ms");
         clock = TimeSpan.FromSeconds(3);
-        dashboard.RefreshPortrait();
-        Check(Portrait() == icons.Attention && store.Overview.Count(Lane.Answers) > 0, "the title returns to attention at 3,000 ms with unread answers left");
+        Check(Current() == icons.Attention && store.Overview.Count(Lane.Answers) > 0, "the desktop returns to attention at 3,000 ms with unread answers left");
         Parts(dashboard).OfType<PressButton>().Single(button => AutomationProperties.GetName(button) == "立即刷新")
             .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Check(reloads == 1, "the refresh button reads everything the way a poll does");
@@ -373,7 +435,7 @@ static class Tests
             var honey = Shapes.Window(custom, panel);
             var nai = Shapes.Window(tasks, panel);
             Check(honey.FillContains(new Point(100, 4)) && !nai.FillContains(new Point(100, 4))
-                && honey.FillContains(new Point(226, 4)) && nai.FillContains(new Point(226, 4))
+                && honey.FillContains(new Point(panel.Width / 2, 4)) && nai.FillContains(new Point(panel.Width / 2, 4))
                 && Shapes.Ornament(tasks, panel).Width > Shapes.Ornament(custom, panel).Width,
                 "the 奶龙 frame and ornament are distinct from a custom picture theme");
             Render(custom, "custom");
@@ -403,8 +465,104 @@ static class Tests
                 Save(new PetView(store), scale, folder, $"{key}-pet@{scale * 100}");
                 var panel = store.Look.PanelTheme;
                 Check(IsTidy(dashboard, panel) && IsTidy(picker, panel), $"{theme.Name} at {scale:0%}: nothing covers a title and nothing is cut off");
+                var tabs = Parts(picker).OfType<PressButton>().Where(button => button.IsOpenTab != null).ToArray();
+                var bounds = tabs.Select(tab => tab.TransformToAncestor(picker).TransformBounds(new Rect(tab.RenderSize))).ToArray();
+                Check(tabs.Select(tab => AutomationProperties.GetName(tab)).SequenceEqual(store.Look.Themes.Select(item => item.Name))
+                    && tabs.Select((tab, i) => tab.IsOpenTab == (store.Look.Themes[i] == theme)
+                        && tab.Content is Label label && label.Text == store.Look.Themes[i].Name && label.ActualWidth > 0
+                        && tab.IsEnabled && tab.Visibility == Visibility.Visible && new Rect(picker.RenderSize).Contains(bounds[i])
+                        && (i == 0 || bounds[i - 1].Right <= bounds[i].Left)).All(valid => valid)
+                    && bounds.Max(rect => rect.Top) < bounds.Min(rect => rect.Bottom),
+                    $"{theme.Name} at {scale:0%}: all {tabs.Length} theme tabs share one row in order");
             }
         }
+    }
+
+    static void OttoChoices(Store store, Dashboard panel, LookPicker picker, string folder)
+    {
+        var look = store.Look;
+        var theme = look.Themes.Single(item => item.Id == "otto");
+        look.Choose(theme);
+        var original = look.Pet;
+        PressButton[] Choices() => Parts(picker).OfType<PressButton>().Where(item => item.IsChosenPet != null).ToArray();
+        bool OneRow(MediaPet selected)
+        {
+            var choices = Choices();
+            var bounds = choices.Select(item => item.TransformToAncestor(picker).TransformBounds(new Rect(item.RenderSize))).ToArray();
+            return choices.Length == 4 && picker.ActualHeight is > 250 and < 270
+                && Parts(picker).OfType<Label>().Count() == look.Themes.Count + 1
+                && choices.Select((button, i) => theme.Pets[i] is MediaPet pet
+                    && button.IsChosenPet == (pet == selected) && AutomationProperties.GetName(button) == pet.Name
+                    && button.ToolTip == null && button.IsEnabled && button.Visibility == Visibility.Visible
+                    && button.Content is MediaImage image && image.Stretch == Stretch.Uniform && image.ActualHeight > 0
+                    && image.GetAnimationBaseValue(Image.SourceProperty) == pet.Still
+                    && new Rect(picker.RenderSize).Contains(bounds[i]) && Math.Abs(bounds[i].Top - bounds[0].Top) < 1
+                    && (i == 0 || bounds[i - 1].Right <= bounds[i].Left)).All(valid => valid);
+        }
+        Layout(picker, 1);
+        foreach (var pet in theme.Pets.Cast<MediaPet>())
+        {
+            var button = Choices().Single(item => AutomationProperties.GetName(item) == pet.Name);
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            foreach (var scale in new[] { 1, 1.25, 1.5, 2 })
+            {
+                Layout(picker, scale);
+                Layout(panel, scale);
+                var style = look.PanelTheme;
+                Check(look.Pet == pet && style.Frame == pet.Frame && OneRow(pet)
+                    && HasDesk(panel, style.Colors.Desk) && HasDesk(picker, style.Colors.Desk)
+                    && IsTidy(panel, style) && IsTidy(picker, style),
+                    $"OTTO {pet.Id} at {scale:0%} selects one of four visible pictures and updates both frames");
+            }
+            Save(picker, 1, folder, $"otto-{pet.Id}-picker");
+            Save(panel, 1, folder, $"otto-{pet.Id}-panel");
+            Save(new PetView(store), 1, folder, $"otto-{pet.Id}-pet");
+        }
+        var saved = new Look();
+        Check(saved.Theme.Id == "otto" && saved.Pet.Id == look.Pet.Id, "the selected OTTO pet survives a restart");
+        OttoPlayback(store, theme);
+        look.Choose(original);
+    }
+
+    static void OttoPlayback(Store store, Theme theme)
+    {
+        var daoli = (MediaPet)theme.Pets.Single(pet => pet.Id == "daoli");
+        store.Look.Choose(daoli);
+        var picker = new LookPicker(store.Look);
+        var desktop = new PetView(store);
+        var placeholder = new MediaImage(daoli, 66, play: false);
+        var host = new Window
+        {
+            ShowActivated = false, ShowInTaskbar = false, Opacity = 0, WindowStyle = WindowStyle.None,
+            Content = new System.Windows.Controls.StackPanel { Children = { picker, desktop, placeholder } }
+        };
+        void SetVisible(bool visible)
+        {
+            if (visible) host.Show(); else host.Hide();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+        var animated = SystemParameters.ClientAreaAnimation;
+        bool Preview(bool playing)
+        {
+            var images = Parts(picker).OfType<MediaImage>().ToList();
+            return images.Count == 4 && images.All(image =>
+                image.HasAnimatedProperties == (playing && image.GetAnimationBaseValue(Image.SourceProperty) == daoli.Still));
+        }
+        try
+        {
+            SetVisible(true);
+            Check(desktop.HasAnimatedProperties == animated && Preview(animated) && !placeholder.HasAnimatedProperties,
+                "daoli respects Windows effects on the desktop and in the picker, leaving the empty list still");
+            SetVisible(false);
+            Check(!desktop.HasAnimatedProperties && Preview(false), "hidden OTTO views release their clocks");
+            SetVisible(true);
+            Check(desktop.HasAnimatedProperties == animated && Preview(animated), "reopening restores OTTO playback when enabled");
+            store.Look.Choose(theme.Pets.First(pet => pet.Id != "daoli"));
+            desktop.Refresh();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Check(!desktop.HasAnimatedProperties && Preview(animated), "switching to a still leaves only the independent picker loop");
+        }
+        finally { host.Close(); }
     }
 
     /// <summary>Switch pets through the real picker, keeping the other tests' saved choices intact.</summary>
@@ -478,10 +636,11 @@ static class Tests
 
         static bool IsStamp(string[]? rows) => rows is { Length: 9 }
             && rows.All(row => row.Length == 9 && row.All(c => c is '#' or '+' or '.')) && rows.Any(row => row.Contains('#'));
-        static bool HasDesk(FrameworkElement view, Color expected) =>
-            Parts(view).OfType<WindowFrame>().Single().Children.OfType<System.Windows.Controls.Border>()
-                .Any(border => border.Background is SolidColorBrush brush && brush.Color == expected);
     }
+
+    static bool HasDesk(FrameworkElement view, Color expected) =>
+        Parts(view).OfType<WindowFrame>().Single().Children.OfType<System.Windows.Controls.Border>()
+            .Any(border => border.Background is SolidColorBrush brush && brush.Color == expected);
 
     static void FrameShapes(Theme line)
     {
@@ -502,13 +661,12 @@ static class Tests
     static void StatusWindows(Store store, StatusPet icons, Action<int> setTime)
     {
         var picker = new LookPicker(store.Look);
-        var panel = new Dashboard(store);
         var desktop = new PetView(store);
         var placeholder = new StatusImage(icons, TaskIcon.Quiet, 66, isPlaceholder: true);
         var host = new Window
         {
             ShowActivated = false, ShowInTaskbar = false, Opacity = 0, WindowStyle = WindowStyle.None,
-            Content = new System.Windows.Controls.StackPanel { Children = { picker, panel, desktop, placeholder } }
+            Content = new System.Windows.Controls.StackPanel { Children = { picker, desktop, placeholder } }
         };
         void Show(bool visible)
         {
@@ -520,7 +678,6 @@ static class Tests
         void Refresh()
         {
             desktop.Refresh();
-            panel.RefreshPortrait();
             host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         }
         void Finish(Lane lane)
@@ -534,37 +691,35 @@ static class Tests
         {
             Show(true);
             var row = Parts(picker).OfType<StatusImage>().ToArray();
-            var portrait = Parts(panel).OfType<StatusImage>().First();
             bool Previews() => row.Length == 4 && row.Take(3).All(image => Playing(image) == animated && !Hint(image))
                 && !Playing(row[3]) && Hint(row[3]) == animated;
-            bool Shows(BitmapSource still) => portrait.GetAnimationBaseValue(Image.SourceProperty) == still
-                && Playing(portrait) == animated && desktop.HasAnimatedProperties == animated && !Hint(portrait);
+            bool Shows(BitmapSource still) => icons.Select(store.Overview, store.Reaction.Active) == still
+                && desktop.HasAnimatedProperties == (animated && still != icons.Quiet);
             Check(Previews() && !store.Reaction.Active && Shows(icons.Attention) && !Hint(placeholder),
-                "three GIF previews and the idle hint are independent of the desktop, title and empty-list placeholder");
+                "three GIF previews and the idle hint are independent of the desktop and empty-list placeholder");
             setTime(5000);
             store.Reaction.Observe([new AgentTask { Id = "codex:visible", Source = "Codex", Lane = "answers", AnswerRevision = "1" }],
                 DateTimeOffset.Now, true, true, _ => true);
             Refresh();
-            Check(Shows(icons.Answers), "a new answer replaces attention on both surfaces, respecting animation settings");
+            Check(Shows(icons.Answers), "a new answer replaces attention on the desktop, respecting animation settings");
             Show(false);
-            Check(row.All(image => !Playing(image) && !Hint(image)) && !Playing(portrait) && !desktop.HasAnimatedProperties,
-                "hiding the three views detaches all animation clocks");
+            Check(row.All(image => !Playing(image) && !Hint(image)) && !desktop.HasAnimatedProperties,
+                "hiding the two views detaches all animation clocks");
             setTime(7000);
             Show(true);
             Check(Previews() && Shows(icons.Answers) && store.Reaction.Remaining == TimeSpan.FromSeconds(1),
                 "reopening resumes the previews and preserves the original answer deadline");
             setTime(8000);
             Refresh();
-            Check(Previews() && Shows(icons.Attention), "the desktop and title return to attention while previews continue");
+            Check(Previews() && Shows(icons.Attention), "the desktop returns to attention while previews continue");
             Finish(Lane.Attention);
             Check(Shows(icons.Active), "clearing attention restores the running loop");
             Finish(Lane.Running);
-            Check(store.Overview.Count(Lane.Answers) > 0 && portrait.Source == icons.Quiet && !Playing(portrait)
-                && !desktop.HasAnimatedProperties && Hint(portrait) == animated, "only older answers remain, so both switch to idle");
+            Check(store.Overview.Count(Lane.Answers) > 0 && Shows(icons.Quiet), "only older answers remain, so the desktop shows idle");
             Show(false);
-            Check(!Hint(portrait), "hiding also stops the idle hint");
+            Check(!Hint(row[3]) && !desktop.HasAnimatedProperties, "hiding also stops the idle preview hint");
             Show(true);
-            Check(Hint(portrait) == animated && Previews(), "reopening restores idle and the separate previews");
+            Check(Shows(icons.Quiet) && Previews(), "reopening restores idle and the separate previews");
         }
         finally { host.Close(); }
     }
@@ -574,12 +729,25 @@ static class Tests
     {
         var labels = Parts(view).OfType<Label>().ToList();
         Rect Place(FrameworkElement part) => part.TransformToAncestor(view).TransformBounds(new Rect(part.RenderSize));
-        var title = labels.OrderByDescending(label => label.ActualHeight).First(label => label.Text == "Agent Pet" || theme.Pets.Any(pet => pet.Name == label.Text));
         var frame = Parts(view).OfType<WindowFrame>().Single();
         var ornament = Shapes.Ornament(theme, Paint.Inset(new Rect(0, 0, frame.ActualWidth - 6, frame.ActualHeight - 6), 4));
-        var covered = !ornament.IsEmpty && ornament.IntersectsWith(Place(title));
+        var bar = VisualTreeHelper.GetParent(Parts(view).OfType<TitleStripes>().Single());
+        var header = Parts(bar).ToList();
+        if (view is Dashboard)
+        {
+            if (header.Any(part => part is Image or PetPortrait or Label { Text: "Agent Pet" })
+                || !header.OfType<PressButton>().Any(button => AutomationProperties.GetName(button) == "换皮肤和主题"
+                    && button.ActualWidth > 0 && button.ActualHeight > 0 && button.Action != null))
+            {
+                Console.WriteLine("     the panel should have a clear header and an accessible picker action");
+                return false;
+            }
+        }
+        else if (!header.OfType<Label>().Any(label => theme.Pets.Any(pet => pet.Name == label.Text))) return false;
+        var covered = !ornament.IsEmpty && header.OfType<FrameworkElement>()
+            .Where(part => part is Label or IconArt).Any(part => ornament.IntersectsWith(Place(part)));
         var cut = labels.Where(label => label.ActualWidth > 0 && label.ActualWidth < label.DesiredSize.Width - label.Margin.Left - label.Margin.Right - 0.5).Select(label => label.Text).ToList();
-        if (covered) Console.WriteLine($"     title {Place(title)} under {ornament}");
+        if (covered) Console.WriteLine($"     header content under {ornament}");
         if (cut.Count > 0) Console.WriteLine("     cut off: " + string.Join(", ", cut));
         return !covered && cut.Count == 0;
     }

@@ -6,9 +6,9 @@ import SwiftUI
 struct LookPicker: View {
     static let size = NSSize(width: 536, height: 432)
 
-    /// The task pictures stand in a single row.
+    /// The two four-picture collections stand in a single row.
     static func size(for theme: PanelTheme) -> NSSize {
-        NSSize(width: size.width, height: theme.taskIcons == nil ? size.height : 260)
+        NSSize(width: size.width, height: theme.taskIcons != nil || theme.id == "otto" ? 260 : size.height)
     }
 
     @ObservedObject var look: PetLook
@@ -82,21 +82,24 @@ struct LookPicker: View {
     }
 
     private var pets: some View {
-        // Nine pets stand three by three; the pixel theme's 24 fit six by four at half the size.
-        let isCrowd = theme.pets.count > 9
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: isCrowd ? 6 : 3)
+        let handheld = theme.id == "otto"
+        let layout: (columns: Int, scale: CGFloat, height: CGFloat)
+        if handheld { layout = (4, 0.85, 102) }
+        else if theme.pets.count > 9 { layout = (6, 0.5714, 66) }
+        else { layout = (3, 0.96, 94) }
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: layout.columns)
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(theme.pets) { pet in
                 let selected = pet.id == look.pet.id
-                Button { look.choose(pet) } label: {
-                    PetFigure(pet: pet, scale: isCrowd ? 0.5714 : 0.96)
+                let button = Button { look.choose(pet) } label: {
+                    PetFigure(pet: pet, scale: layout.scale, animate: handheld)
                         .frame(maxWidth: .infinity)
-                        .frame(height: isCrowd ? 66 : 94)
+                        .frame(height: layout.height)
                 }
                 .buttonStyle(PetSpot(selected: selected))
-                .help(pet.name)
                 .accessibilityLabel(pet.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                if handheld { button } else { button.help(pet.name) }
             }
         }
     }
@@ -159,29 +162,42 @@ private struct SpotShape: View {
     var body: some View {
         switch theme.style {
         case .pixel:
-            Color.clear.panelFrame(color)
+            ZStack {
+                if !isHint {
+                    PixelBox(steps: 3).tinted(theme.colors.desk, with: theme.colors.ink, opacity: 0.57)
+                    PixelBox(steps: 2).tinted(theme.colors.desk, with: .white, opacity: 0.76).padding(2)
+                }
+                PixelBox().fill(theme.colors.desk.opacity(isHint ? 0.5 : 1)).padding(4)
+            }
         case .ink:
             let blob = PanelBox(.ink, .blob)
-            let mint = Color(hex: 0x4A896E)
-            blob.fill(Color(hex: 0xC9EEDC).opacity(isHint ? 0.52 : 1))
+            blob.fill(theme.colors.desk.opacity(isHint ? 0.52 : 1))
                 .overlay {
                     if !isHint {
-                        blob.stroke(mint, lineWidth: 1.5)
-                        Path { path in
-                            path.move(to: CGPoint(x: 114, y: 13))
-                            path.addLine(to: CGPoint(x: 119, y: 6))
-                            path.move(to: CGPoint(x: 121, y: 20))
-                            path.addLine(to: CGPoint(x: 129, y: 17))
-                        }
-                        .stroke(mint, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                        blob.stroke(theme.frame?.accent ?? theme.colors.muted, lineWidth: 1.4)
+                        blob.inset(by: 2.7).stroke(.white, lineWidth: 1.2)
                     }
                 }
                 .frame(width: 122, height: 88)
         case .pencil:
-            Scribble()
-                .stroke(Color(hex: 0xB2D595).opacity(isHint ? 0.32 : 0.78),
-                        style: StrokeStyle(lineWidth: 3.8, lineCap: .round))
-                .frame(width: 112, height: 66)
+            let pigment = theme.frame?.accent ?? theme.colors.muted
+            Ellipse().fill(theme.colors.desk.opacity(isHint ? 0.45 : 1))
+                .frame(width: 112, height: 70)
+                .overlay {
+                    Scribble()
+                        .stroke(pigment.opacity(isHint ? 0.12 : 0.33),
+                                style: StrokeStyle(lineWidth: 3.3, lineCap: .round))
+                        .frame(width: 112, height: 66)
+                }
+        case .honey where theme.id == "otto":
+            let slot = RoundedRectangle(cornerRadius: 14)
+            slot.fill(theme.colors.desk.opacity(isHint ? 0.45 : 1))
+                .overlay {
+                    if !isHint {
+                        slot.strokeBorder(Color(hex: 0x749ABA), lineWidth: 1.6)
+                        slot.inset(by: 3.5).stroke(.white.opacity(0.85), lineWidth: 1.4)
+                    }
+                }
         case .honey:
             let caramel = Color(hex: 0xCB914D)
             BiscuitSpot()

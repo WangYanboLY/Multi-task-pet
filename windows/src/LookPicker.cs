@@ -50,12 +50,15 @@ sealed class LookPicker : UserControl
             tab.Margin = new Thickness(index == 0 ? 0 : 6, 0, 0, tab.Margin.Bottom);
             return ((UIElement)tab, true);
         })]);
+        // Keep all four characters readable in the bitmap font when personal tabs are present.
+        var pencil = look.Themes.FindIndex(theme => theme.Id == "pencil");
+        if (pencil >= 0 && look.Themes.Count > 5) tabs.ColumnDefinitions[pencil].Width = new GridLength(94);
         (tabs.Height, tabs.Margin) = (46, new Thickness(14, 0, 14, 0));
         Panel.SetZIndex(tabs, 1);
 
-        // Task pictures stand in a single row, and their page is only as tall as that.
+        // The two four-picture galleries share a compact, single-row layout.
         var icons = pets.Count == 1 ? pets[0] as StatusPet : null;
-        Height = icons == null ? 432 : double.NaN;
+        Height = icons != null || look.Theme.Id == "otto" ? double.NaN : 432;
         var cells = icons == null ? PetGrid(kit) : StatusGallery(icons);
         var top = kit.Rule();
         top.VerticalAlignment = VerticalAlignment.Top;
@@ -65,9 +68,11 @@ sealed class LookPicker : UserControl
         Content = new WindowFrame(kit.Theme, new DockPanel { Children = { titleBar, tabs, page } });
     }
 
+    static UniformGrid Gallery() => new() { Columns = 4, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
+
     static FrameworkElement StatusGallery(StatusPet icons)
     {
-        var row = new UniformGrid { Columns = 4, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
+        var row = Gallery();
         Add(TaskIcon.Active, "奶龙敲键盘");
         Add(TaskIcon.Attention, "奶龙举双爪");
         Add(TaskIcon.Answers, "捧腹奶蛙");
@@ -89,14 +94,21 @@ sealed class LookPicker : UserControl
         // Nine pets stand three by three; the pixel theme's 24 fit six by four at half the size.
         var isCrowd = pets.Count > 9;
         var (columns, scale, height) = isCrowd ? (6, 0.5714, 66) : (3, 0.96, 94);
-        var cells = new UniformGrid { Columns = columns, Margin = new Thickness(14 - Gap / 2), VerticalAlignment = VerticalAlignment.Center };
+        var handheld = kit.Theme.Id == "otto";
+        var cells = handheld ? Gallery() : new UniformGrid
+        {
+            Columns = columns, Margin = new Thickness(14 - Gap / 2), VerticalAlignment = VerticalAlignment.Center
+        };
         foreach (var pet in pets)
         {
-            var portrait = new PetPortrait(pet, scale) { HorizontalAlignment = HorizontalAlignment.Center };
+            FrameworkElement portrait = pet is MediaPet media
+                ? new MediaImage(media, 82) { VerticalAlignment = VerticalAlignment.Center }
+                : new PetPortrait(pet, scale) { HorizontalAlignment = HorizontalAlignment.Center };
             cells.Children.Add(new PressButton(kit.Theme, null, false)
             {
-                Content = portrait, Named = pet.Name, ToolTip = pet.Name, Action = () => look.Choose(pet), IsChosenPet = pet == look.Pet,
-                Height = height, Margin = new Thickness(Gap / 2)
+                Content = portrait, Named = pet.Name, ToolTip = handheld ? null : pet.Name,
+                Action = () => look.Choose(pet), IsChosenPet = pet == look.Pet,
+                Width = handheld ? 114 : double.NaN, Height = handheld ? 102 : height, Margin = new Thickness(Gap / 2)
             });
         }
         return cells;

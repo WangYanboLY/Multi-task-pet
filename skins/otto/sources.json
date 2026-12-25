@@ -1,0 +1,37 @@
+{
+  "otto/idle.png": {
+    "name": "电棍",
+    "credit": "CandaceZcc",
+    "source": "https://github.com/CandaceZcc/otto-pet/blob/89c4fdeccf3984c67766e882b1943945bc0a2270/pet-build/frames/idle/00.png",
+    "url": "https://raw.githubusercontent.com/CandaceZcc/otto-pet/89c4fdeccf3984c67766e882b1943945bc0a2270/pet-build/frames/idle/00.png",
+    "sha256": "0fbab8ad7a41761dd5c7318993fdee11566d92d5da2ad23abd07376c4305de3f"
+  },
+  "log/idle.png": {
+    "name": "滚木",
+    "credit": "OTTO Wiki · 棍牧典",
+    "source": "https://wiki.ottohub.cn/index.php?title=File:%E6%A3%8D%E6%AF%8D.png",
+    "url": "https://wiki.ottohub.cn/images/5/58/%E6%A3%8D%E6%AF%8D.png",
+    "sha256": "27d4d5e71b812e77a1c6553fa4ffa9da0c088979e64fde26ec5799d47164640b"
+  },
+  "daoli/idle.gif": {
+    "name": "说的道理",
+    "credit": "Kisechan",
+    "source": "https://github.com/Kisechan/Shuodedaoli-Deskpet/blob/897a660289534916f1fe8b79f57f25502c883501/renderer/public/pets/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86.gif",
+    "url": "https://raw.githubusercontent.com/Kisechan/Shuodedaoli-Deskpet/897a660289534916f1fe8b79f57f25502c883501/renderer/public/pets/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86.gif",
+    "sha256": "92b9be2c771e2fb6b5c6eb2135269116b92350bd25a955e62963d7397ed9a001"
+  },
+  "daoli/idle.png": {
+    "name": "说的道理静图",
+    "credit": "Derpyu520",
+    "source": "https://github.com/Derpyu520/ottopet/blob/c00306cc020e27dec1ee608696432d359ca74e91/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86%E9%9D%99%E6%80%81%E5%9B%BE%E7%89%87.png",
+    "url": "https://raw.githubusercontent.com/Derpyu520/ottopet/c00306cc020e27dec1ee608696432d359ca74e91/%E8%AF%B4%E7%9A%84%E9%81%93%E7%90%86%E9%9D%99%E6%80%81%E5%9B%BE%E7%89%87.png",
+    "sha256": "e12268fcf2c5fd59ca47f05d9ed53c818b61bb3a705e9925bbb97ff374f7e4e5"
+  },
+  "chestnut/idle.png": {
+    "name": "栗子头",
+    "credit": "OTTO Wiki · 一华个",
+    "source": "https://wiki.ottohub.cn/index.php?title=File:%E6%A0%97%E5%AD%90%E5%A4%B4.png",
+    "url": "https://wiki.ottohub.cn/images/a/a3/%E6%A0%97%E5%AD%90%E5%A4%B4.png",
+    "sha256": "b2f5ddd38829b3597935fd1183b1d5358b782432b68494366966494ca0849d9a"
+  }
+}

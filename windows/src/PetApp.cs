@@ -132,7 +132,6 @@ sealed class PetApp : Application
             reactionEnd.Start();
         }
         view.Refresh();
-        dashboard.RefreshPortrait();
     }
 
     /// <summary>Tells the user once about every new answer and request.</summary>

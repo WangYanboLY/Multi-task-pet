@@ -86,8 +86,7 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
     public ObjectAnimationUsingKeyFrames? AnswerAnimation(bool reacting, bool allowMotion) =>
         Animation(TaskIcon.Answers, reacting && allowMotion);
 
-    // The desktop and title share a clock. Only visible controls keep it alive.
-    // If both were hidden, rejoin the original timeline at the elapsed time.
+    // Keep the desktop clock through a refresh. If it was hidden, rejoin the original deadline.
     public AnimationClock? ClockFor(TaskIcon state, AnswerReaction reaction)
     {
         if (state == TaskIcon.Answers && !reaction.Active) return null;
@@ -295,7 +294,7 @@ static class Themes
             var frames = Storage.Read<Frames>(Path.Combine(folder, "frames.json"));
             foreach (var entry in frames?.Entries ?? [])
             {
-                if (entry == null || entry.Theme is not ("pixel" or "line" or "pencil") || string.IsNullOrEmpty(entry.Motif)) continue;
+                if (entry == null || entry.Theme is not ("pixel" or "line" or "pencil" or "otto") || string.IsNullOrEmpty(entry.Motif)) continue;
                 var pet = themes.FirstOrDefault(t => t.Id == entry.Theme)?.Pets.FirstOrDefault(p => p.Id == entry.Pet);
                 if (pet == null || !Hex(entry.Desk) || !Hex(entry.Accent)) continue;
                 var glyph = entry.Theme == "pixel" ? frames?.Glyphs?.FirstOrDefault(g => g?.Id == entry.Motif)?.Rows : null;
@@ -328,6 +327,14 @@ static class Themes
 
     static Pet? Load(string folder, PetEntry pet)
     {
+        if (Path.GetFileName(folder) == "otto")
+        {
+            var path = Path.Combine(folder, pet.Id);
+            if (Icon(path, pet, "idle") is not { } still) return null;
+            var gif = Path.Combine(path, "idle.gif");
+            return new MediaPet(still, pet.Id == "daoli" && System.IO.File.Exists(gif) ? gif : null)
+                { Id = pet.Id, Name = pet.Name };
+        }
         if (pet.StatusIcons)
         {
             var path = Path.Combine(folder, pet.Id);
@@ -446,9 +453,9 @@ sealed class Look
     /// <summary>Picks up picture themes added while the app is running.</summary>
     public void Refresh()
     {
-        // The picker refreshes custom pictures. Keep bundled task icons and their clocks intact.
+        // The picker refreshes custom pictures. Keep bundled files and their clocks intact.
         var refreshed = AgentPet.Themes.All();
-        foreach (var theme in Themes.Where(t => t.Pets.Any(p => p is StatusPet)))
+        foreach (var theme in Themes.Where(t => t.Pets.Any(p => p is StatusPet or MediaPet)))
         {
             var index = refreshed.FindIndex(t => t.Id == theme.Id);
             if (index >= 0) refreshed[index] = theme;

@@ -151,22 +151,25 @@ static class Live
 
         // Check each visible built-in theme in the installed app, finishing on pixel.
         var bundled = Themes.Bundled(Path.Combine(installed, "skins")).ToList();
-        Check(bundled.Any(theme => theme.IsPixel), "the built-in pixel theme is available");
+        Check(bundled.Select(theme => theme.Id).SequenceEqual(new[] { "pixel", "line", "pencil", "nai", "otto" })
+            && bundled.Select(theme => theme.Pets.Count).SequenceEqual(new[] { 24, 9, 9, 1, 4 }),
+            "the installed picker has five groups and all 47 pets");
         Check(bundled.Any(theme => theme.Id == "nai" && theme.Pets.Count == 1 && theme.Pets[0] is StatusPet),
             "the installed app includes the single status pet");
         foreach (var option in bundled.OrderBy(theme => theme.IsPixel))
         {
             var theme = option.Name;
             var key = option.Id;
-            var name = option.Pets[Math.Min(1, option.Pets.Count - 1)].Name;
-            using var sheet = option.Id == "nai" ? SheetBehind(pet) : null;
+            var name = key == "otto" ? option.Pets.Single(item => item.Id == "daoli").Name
+                : option.Pets[Math.Min(1, option.Pets.Count - 1)].Name;
+            using var sheet = key is "nai" or "otto" ? SheetBehind(pet) : null;
             int[]? chosen = null;
             PointAtPet();
             Thread.Sleep(300);
             Click(0x0008, 0x0010);
             Check(Wait(() => Boxes().Count == 2 && Part(theme) != null, 5), $"a right click opens the picker ({theme})");
             Press(theme);
-            // The status tab itself selects the pet. Its three pictures are a read-only preview.
+            // The status tab itself selects the pet. Its four pictures are a read-only preview.
             if (option.Id != "nai") Press(name);
             else
             {
@@ -175,6 +178,13 @@ static class Live
             }
             Thread.Sleep(700);
             Picture($"6-{key}-picker");
+            if (key == "otto")
+            {
+                Check(File.ReadAllText(Storage.PathOf("look.json")).Contains("\"daoli\""), "the OTTO choice is remembered separately");
+                var frames = Baseline(() => Figure(pet));
+                Check(System.Windows.SystemParameters.ClientAreaAnimation ? frames.Count >= 3 : frames.Count == 1,
+                    $"daoli on the desktop respects Windows animation preferences, {frames.Count} distinct pictures");
+            }
             var shown = Boxes().Last();
             Check(shown.Top >= area.Top && shown.Bottom <= area.Bottom, $"the whole picker is on the screen ({theme}, {shown.Height} high)");
             Check(File.ReadAllText(Storage.PathOf("look.json")).Contains($"\"{key}\""), $"{theme} is remembered");
@@ -262,29 +272,8 @@ static class Live
             "attention resumes by itself with five answers still unread");
         Check(Watch(() => Figure(pet), attention, 7).Seconds == 0, "and the next polls do not repeat the laugh");
 
-        // Watch just the title button, independent of changes in the list and the tray.
         pointAtPet();
-        var box = System.Windows.Rect.Empty;
-        var found = Wait(() =>
-        {
-            box = Part("换皮肤和主题")?.Current.BoundingRectangle ?? System.Windows.Rect.Empty;
-            return box.Width > 0 && box.Height > 0;
-        }, 5);
-        Check(found, "the panel shows its pet button");
-        if (found)
-        {
-            Thread.Sleep(400);
-            var portrait = Rectangle.Round(new RectangleF((float)box.Left, (float)box.Top, (float)box.Width, (float)box.Height));
-            int[] Title() => ScreenPixels(portrait);
-            var normal = Baseline(Title);
-            Check(animated ? normal.Count >= 3 : normal.Count == 1, $"attention in the title, {normal.Count} distinct pictures");
-            answer();
-            var result = Watch(Title, normal, 15);
-            Check(result.Seconds is > 2.3 and < 4 && Wait(() => Matches(normal, Title()), 1),
-                $"the title reacts and returns to attention after {result.Seconds:0.00} s");
-            Check(animated ? result.Pictures >= 3 : result.Pictures == 1,
-                $"the actual title follows the Windows animation setting, {result.Pictures} distinct pictures");
-        }
+        Check(Wait(() => Part("换皮肤和主题") != null, 5), "the cleared header still provides an accessible picker action");
         // Read everything, and wait for one more answer with the panel open on its lane.
         Press("新回答 5");
         Press("Claude 4");

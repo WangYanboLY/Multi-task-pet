@@ -7,20 +7,18 @@ using System.Windows.Media.Animation;
 
 namespace AgentPet;
 
-/// <summary>A task icon in the picker, or a portrait synchronized with the desktop.</summary>
+/// <summary>A task icon in the picker or a still placeholder on an empty page.</summary>
 sealed class StatusImage : Image
 {
     readonly StatusPet icons;
-    readonly AnswerReaction? reaction;
     readonly IdleIndicator idle = new();
-    TaskIcon state;
+    readonly TaskIcon state;
     AnimationClock? playing;
 
-    public StatusImage(StatusPet icons, TaskIcon state, double size, AnswerReaction? reaction = null, bool isPlaceholder = false)
+    public StatusImage(StatusPet icons, TaskIcon state, double size, bool isPlaceholder = false)
     {
         this.icons = icons;
         this.state = state;
-        this.reaction = reaction;
         Source = icons.Still(state);
         Stretch = Stretch.Uniform;
         Width = Height = size;
@@ -41,16 +39,6 @@ sealed class StatusImage : Image
         IsVisibleChanged += (_, _) => UpdatePlayback();
     }
 
-    public void Refresh(TaskIcon next)
-    {
-        if (state != next)
-        {
-            state = next;
-            Source = icons.Still(state);
-        }
-        UpdatePlayback();
-    }
-
     void PreferenceChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) UpdatePlayback();
@@ -66,8 +54,7 @@ sealed class StatusImage : Image
             return;
         }
         // Previewing never starts, extends or stops the real notification clock.
-        if (reaction != null) Play(icons.ClockFor(state, reaction));
-        else if (playing == null) Play(icons.Animation(state, true)?.CreateClock());
+        if (playing == null) Play(icons.Animation(state, true)?.CreateClock());
     }
 
     void Play(AnimationClock? next)

@@ -25,7 +25,7 @@ private struct PetView: View {
     var body: some View {
         let overview = Overview(store: store, inbox: inbox, resolutions: resolutions)
         Group {
-            if case .status = look.pet.art {
+            if look.pet.usesOwnArtwork {
                 ZStack(alignment: .topLeading) {
                     Color.clear
                     PetFigure(pet: look.pet, scale: 1.14, status: overview.taskIcon, animate: true)
