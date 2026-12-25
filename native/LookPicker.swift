@@ -102,27 +102,36 @@ struct LookPicker: View {
 
     /// The pictures alone. Their names are only read aloud.
     private func statusGallery(_ icons: TaskIcons) -> some View {
-        HStack(spacing: 8) {
-            if icons.isOtto {
-                picture(icons, .quiet, "说的道理")
-                picture(icons, .answers, "吹唢呐")
-                picture(icons, .attention, "滚木")
-            } else {
-                picture(icons, .active, "奶龙敲键盘")
-                picture(icons, .attention, "奶龙举双爪")
-                picture(icons, .answers, "捧腹奶蛙")
-                picture(icons, .quiet, "绿眼奶蛋")
+        let side: CGFloat = 90
+        return HStack(spacing: 8) {
+            ForEach(icons.options, id: \.self) { icon in
+                let selected = look.pet.preferredIcon == icon
+                Button { look.chooseDefault(icon) } label: {
+                    TaskPicture(icons: icons, status: icon)
+                        .frame(width: side, height: side)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 106)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PetSpot(selected: selected))
+                .accessibilityLabel(icons.name(for: icon))
+                .accessibilityHint("设为常态")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .frame(height: 126)
     }
+}
 
-    private func picture(_ icons: TaskIcons, _ status: TaskIcon, _ name: String) -> some View {
-        TaskPicture(icons: icons, status: status)
-            .frame(width: 98, height: 98)
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(name)
+private extension TaskIcons {
+    func name(for icon: TaskIcon) -> String {
+        switch icon {
+        case .active: return "奶龙敲键盘"
+        case .attention: return isOtto ? "滚木" : "奶龙举双爪"
+        case .answers: return isOtto ? "吹唢呐" : "捧腹奶蛙"
+        case .quiet: return isOtto ? "说的道理" : "绿眼奶蛋"
+        case .chestnut: return "栗子头"
+        }
     }
 }
 
@@ -185,6 +194,16 @@ private struct SpotShape: View {
                                 style: StrokeStyle(lineWidth: 3.3, lineCap: .round))
                         .frame(width: 112, height: 66)
                 }
+        case .honey where theme.id == "otto":
+            let slot = RoundedRectangle(cornerRadius: 14)
+            slot.fill(theme.colors.desk.opacity(isHint ? 0.45 : 1))
+                .overlay {
+                    if !isHint {
+                        slot.strokeBorder(Color(hex: 0x749ABA), lineWidth: 1.6)
+                        slot.inset(by: 3.5).stroke(.white.opacity(0.85), lineWidth: 1.4)
+                    }
+                }
+                .frame(width: 118, height: 104)
         case .honey:
             let caramel = Color(hex: 0xCB914D)
             BiscuitSpot()

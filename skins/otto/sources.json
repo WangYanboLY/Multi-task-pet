@@ -32,5 +32,12 @@
     "credit": "Agent Pet",
     "source": "Sound · 生成的独奏提示音，调整音量和停顿，单声道 PCM",
     "sha256": "5affdddd5bb2d59428414daaac3e47b48fea68c0020b034c101de31feac18292"
+  },
+  "family/chestnut.png": {
+    "name": "栗子头",
+    "credit": "OTTO Wiki · 一华个",
+    "source": "https://wiki.ottohub.cn/index.php?title=File:%E6%A0%97%E5%AD%90%E5%A4%B4.png",
+    "url": "https://wiki.ottohub.cn/images/a/a3/%E6%A0%97%E5%AD%90%E5%A4%B4.png",
+    "sha256": "b2f5ddd38829b3597935fd1183b1d5358b782432b68494366966494ca0849d9a"
   }
 }

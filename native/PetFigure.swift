@@ -23,6 +23,14 @@ struct Pet: Identifiable {
     let id: String
     let name: String
     let art: Art
+    var preferredIcon: TaskIcon = .quiet
+
+    /// Only the artwork changes. Answer notifications still follow the actual event.
+    func displayIcon(for status: TaskIcon) -> TaskIcon {
+        guard case .status(let icons) = art else { return status }
+        if status == .quiet || (icons.isOtto && status == .active) { return preferredIcon }
+        return status
+    }
 
     var usesOwnArtwork: Bool {
         if case .status = art { return true }
@@ -53,7 +61,7 @@ struct PetFigure: View {
                     .scaleEffect(x: 1, y: pose.bent ? 0.97 : 1, anchor: .bottom)
                     .offset(x: -1 * scale, y: 3 * scale)
             case .status(let icons):
-                TaskPicture(icons: icons, status: status, animate: animate)
+                TaskPicture(icons: icons, status: pet.displayIcon(for: status), animate: animate)
                     .frame(width: 114 * scale, height: 82 * scale, alignment: .bottom)
                     .offset(x: -1 * scale, y: 3 * scale)
             }

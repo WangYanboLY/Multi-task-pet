@@ -168,7 +168,7 @@ static class Live
             Click(0x0008, 0x0010);
             Check(Wait(() => Boxes().Count == 2 && Part(theme) != null, 5), $"a right click opens the picker ({theme})");
             Press(theme);
-            // Each status tab selects its single pet. Its pictures are a read-only preview.
+            // Both status pets have a saved default. Exercise the initial settings first.
             if (key is "nai" or "otto")
             {
                 chosen = Figure(pet);
@@ -222,11 +222,11 @@ static class Live
         Check(collectors.Count == 1 && Wait(() => collectors.All(process => process.HasExited), 8), "the collector ends with the app");
     }
 
-    /// <summary>Sample the first three cells twice, separated by more than the short answer reaction.</summary>
+    /// <summary>Sample the GIFs and OTTO stills twice, separated by more than the short answer reaction.</summary>
     static void CheckPreview(Native.Box picker, bool otto)
     {
-        var columns = otto ? 3 : 4;
-        var cells = Enumerable.Range(0, 3).Select(index => new Rectangle(
+        const int columns = 4;
+        var cells = Enumerable.Range(0, otto ? 4 : 3).Select(index => new Rectangle(
             picker.Left + picker.Width * (2 * index + 1) / (2 * columns) - picker.Width * 3 / 40, picker.Top + picker.Height / 2,
             picker.Width * 3 / 20, picker.Height * 3 / 8)).ToArray();
         int[] Frames()
@@ -262,28 +262,60 @@ static class Live
             "the unread answer stays counted without replacing attention or repeating the OTTO reaction");
 
         // Clear just the demo requests, leaving running tasks and the old unread answer untouched.
-        var tasks = new TaskStore();
-        tasks.Reload();
-        var overview = new Overview(tasks.Tasks, new Handled(), new ReadAnswers());
-        pointAtPet();
-        Press($"需要处理 {overview.Count(Lane.Attention)}");
-        foreach (var category in Sources.All)
-        {
-            var count = overview.Count(Lane.Attention, category);
-            if (count == 0) continue;
-            Press($"{Sources.Title(category)} {count}");
-            for (var i = 0; i < count; i++) Press("标为已处理");
-        }
+        FinishLane(Lane.Attention, pointAtPet);
         Check(Wait(() => PetName().Contains("进行中 2，新回答 1，需要处理 0"), 3), "clearing the requests leaves only work and an old answer");
-        Move(60, 60);
-        Check(Wait(() => Boxes().Count == 1, 5), "the request panel closes");
         var idle = Baseline(() => Figure(pet));
         Check(!Matches(idle, chosen) && (System.Windows.SystemParameters.ClientAreaAnimation ? idle.Count >= 3 : idle.Count == 1),
             $"OTTO resumes its normal desktop picture with Windows motion preferences, {idle.Count} distinct pictures");
         Picture("9-otto-quiet");
+
+        // With work still running, OTTO uses whichever normal picture is chosen.
+        pointAtPet();
+        Thread.Sleep(300);
+        Click(0x0008, 0x0010);
+        Press("吹唢呐");
+        var suona = Figure(pet);
+        Press("栗子头");
+        var chestnut = Figure(pet);
+        Check(!Matches(idle, suona) && Differ(suona, chestnut), "choosing either OTTO still changes the running pet");
+        Picture("9-otto-chestnut");
+        Press("奶龙");
+        Press("捧腹奶蛙");
+        var saved = File.ReadAllText(Storage.PathOf("look.json"));
+        Check(saved.Contains("\"answers\"") && saved.Contains("\"chestnut\""), "both status defaults are saved independently");
+        Picture("9-nai-laugh-default");
+        Move(60, 60);
+        Click(0x0002, 0x0004);
+        Check(Wait(() => Boxes().Count == 1, 5), "the picker closes after changing both defaults");
+        FinishLane(Lane.Running, pointAtPet);
+        Check(Wait(() => PetName().Contains("进行中 0，新回答 1，需要处理 0"), 3),
+            "the chosen laugh is now the idle picture, with no new notification");
+        Thread.Sleep(3300);
+        var laughing = Baseline(() => Figure(pet));
+        Check(System.Windows.SystemParameters.ClientAreaAnimation ? laughing.Count >= 3 : laughing.Count == 1,
+            $"the chosen laugh still respects Windows motion preferences after 3 s, {laughing.Count} distinct pictures");
+        Picture("9-nai-idle");
     }
 
-    /// <summary>The pet laughs for three seconds at a new answer and at nothing else.</summary>
+    static void FinishLane(Lane lane, Action pointAtPet)
+    {
+        var tasks = new TaskStore();
+        tasks.Reload();
+        var overview = new Overview(tasks.Tasks, new Handled(), new ReadAnswers());
+        pointAtPet();
+        Press($"{Lanes.Title(lane)} {overview.Count(lane)}");
+        foreach (var category in Sources.All)
+        {
+            var count = overview.Count(lane, category);
+            if (count == 0) continue;
+            Press($"{Sources.Title(category)} {count}");
+            for (var i = 0; i < count; i++) Press("标为已处理");
+        }
+        Move(60, 60);
+        Check(Wait(() => Boxes().Count == 1, 5), "the task panel closes");
+    }
+
+    /// <summary>With the original quiet picture, the pet laughs for three seconds at a new answer.</summary>
     static void Laughs(Native.Box pet, int[] chosen, Action answer, Action pointAtPet)
     {
         // Only read here. Where Windows has its animation effects off, the still picture stands in for the GIF.

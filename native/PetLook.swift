@@ -13,6 +13,7 @@ final class PetLook: ObservableObject {
 
     private static let themeKey = "theme"
     private static let petsKey = "petByTheme"
+    private static let defaultsKey = "defaultIconByTheme"
     /// Pets of the line theme that were redrawn as somebody else.
     private static let renamed = ["line/axolotl": "jellyfish", "line/seal": "jellyfish", "line/hamster": "mouse"]
     private let defaults = UserDefaults.standard
@@ -39,6 +40,16 @@ final class PetLook: ObservableObject {
         defaults.set(chosen, forKey: Self.petsKey)
     }
 
+    /// A visual preference within the same pet, independent of the reaction timer.
+    func chooseDefault(_ icon: TaskIcon) {
+        guard case .status(let icons) = pet.art, icons.options.contains(icon),
+              icon != pet.preferredIcon else { return }
+        pet.preferredIcon = icon
+        var chosen = defaults.dictionary(forKey: Self.defaultsKey) ?? [:]
+        chosen[theme.id] = icon.rawValue
+        defaults.set(chosen, forKey: Self.defaultsKey)
+    }
+
     /// Picks up picture themes added while the app is running.
     func reloadThemes() {
         themes = PanelTheme.all()
@@ -50,6 +61,12 @@ final class PetLook: ObservableObject {
     private static func pet(in theme: PanelTheme) -> Pet {
         let saved = UserDefaults.standard.dictionary(forKey: petsKey)?[theme.id] as? String
         let chosen = saved.map { renamed[theme.id + "/" + $0] ?? $0 }
-        return theme.pets.first { $0.id == chosen } ?? theme.pets[0]
+        var pet = theme.pets.first { $0.id == chosen } ?? theme.pets[0]
+        if case .status(let icons) = pet.art,
+           let value = UserDefaults.standard.dictionary(forKey: defaultsKey)?[theme.id] as? String,
+           let icon = TaskIcon(rawValue: value), icons.options.contains(icon) {
+            pet.preferredIcon = icon
+        }
+        return pet
     }
 }

@@ -36,6 +36,20 @@ struct TaskIconTests {
         precondition(otto.animation(for: .answers) == nil && otto.animation(for: .attention) == nil)
         precondition(otto[.answers] !== otto[.attention] && otto[.attention] !== otto[.quiet])
         precondition(sound.duration > 0 && sound.duration < 3 && !sound.loops)
+
+        precondition(icons.options == [.active, .attention, .answers, .quiet])
+        precondition(otto.options == [.quiet, .answers, .attention, .chestnut])
+        for family in [icons, otto] {
+            var pet = Pet(id: "family", name: "demo", art: .status(family))
+            precondition(pet.preferredIcon == .quiet)
+            for choice in family.options {
+                pet.preferredIcon = choice
+                precondition(pet.displayIcon(for: .quiet) == choice)
+                precondition(pet.displayIcon(for: .active) == (family.isOtto ? choice : .active))
+                precondition(pet.displayIcon(for: .attention) == .attention)
+                precondition(pet.displayIcon(for: .answers) == .answers)
+            }
+        }
         print("Task icon tests passed")
     }
 }

@@ -56,13 +56,20 @@ abstract class Pet
     public string Id = "", Name = "";
 }
 
-enum TaskIcon { Active, Attention, Answers, Quiet }
+enum TaskIcon { Active, Attention, Answers, Quiet, Chestnut }
 
 /// <summary>The picker and desktop reuse each bundled file's frozen frames.</summary>
 sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource quiet, string? answerGif = null,
     string? activeGif = null, string? attentionGif = null, BitmapSource? attentionStill = null,
-    string? quietGif = null, string? answerSound = null) : Pet
+    string? quietGif = null, string? answerSound = null, BitmapSource? chestnut = null) : Pet
 {
+    static IReadOnlyList<TaskIcon> Options(bool otto, bool hasChestnut)
+    {
+        if (!otto) return [TaskIcon.Active, TaskIcon.Attention, TaskIcon.Answers, TaskIcon.Quiet];
+        return hasChestnut ? [TaskIcon.Quiet, TaskIcon.Answers, TaskIcon.Attention, TaskIcon.Chestnut]
+            : [TaskIcon.Quiet, TaskIcon.Answers, TaskIcon.Attention];
+    }
+
     static Lazy<ObjectAnimationUsingKeyFrames?> Gif(string? path, bool indexed = false) =>
         new(() => path == null ? null : AnswerGif.Load(path, indexed));
     readonly Lazy<ObjectAnimationUsingKeyFrames?> work = Gif(activeGif), request = Gif(attentionGif), reply = Gif(answerGif),
@@ -74,20 +81,33 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
     public BitmapSource Active => work.Value?.KeyFrames[0].Value as BitmapSource ?? ActiveFallback;
     public BitmapSource Answers { get; } = answers;
     public BitmapSource Quiet { get; } = quiet;
-    public BitmapSource Attention => attentionStill ?? request.Value?.KeyFrames[0].Value as BitmapSource ?? ActiveFallback;
-    public bool IsOtto => attentionStill != null;
+    readonly BitmapSource? attentionPicture = attentionStill;
+    public BitmapSource Attention => attentionPicture ?? request.Value?.KeyFrames[0].Value as BitmapSource ?? ActiveFallback;
+    public bool IsOtto => attentionPicture != null;
+    public BitmapSource Chestnut { get; } = chestnut ?? quiet;
+    public IReadOnlyList<TaskIcon> Choices { get; } = Options(attentionStill != null, chestnut != null);
+    public TaskIcon DefaultIcon { get; private set; } = TaskIcon.Quiet;
     public string? AnswerSound { get; } = answerSound;
     public bool Round(TaskIcon state) => IsOtto && state == TaskIcon.Attention;
     public bool ShowIdleHint(TaskIcon state) => !IsOtto && state == TaskIcon.Quiet;
 
+    public bool ChooseDefault(TaskIcon state)
+    {
+        if (DefaultIcon == state || !Choices.Contains(state)) return false;
+        DefaultIcon = state;
+        return true;
+    }
+
     public BitmapSource Still(TaskIcon state) => state switch
     {
-        TaskIcon.Answers => Answers, TaskIcon.Attention => Attention, TaskIcon.Active => Active, _ => Quiet
+        TaskIcon.Answers => Answers, TaskIcon.Attention => Attention, TaskIcon.Active => Active,
+        TaskIcon.Chestnut => Chestnut, _ => Quiet
     };
 
     public ObjectAnimationUsingKeyFrames? Animation(TaskIcon state, bool allowMotion) => !allowMotion ? null : state switch
     {
-        TaskIcon.Answers => reply.Value, TaskIcon.Attention => request.Value, TaskIcon.Active => work.Value, _ => normal.Value
+        TaskIcon.Answers => reply.Value, TaskIcon.Attention => request.Value, TaskIcon.Active => work.Value,
+        TaskIcon.Quiet => normal.Value, _ => null
     };
 
     public ObjectAnimationUsingKeyFrames? AnswerAnimation(bool reacting, bool allowMotion) =>
@@ -96,13 +116,19 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
     // Keep the desktop clock through a refresh. If it was hidden, rejoin the original deadline.
     public AnimationClock? ClockFor(TaskIcon state, AnswerReaction reaction)
     {
-        if (state == TaskIcon.Answers && !reaction.Active) return null;
+        // A chosen laugh can play continuously, independent of the three-second notification.
+        var timed = state == TaskIcon.Answers && DefaultIcon != TaskIcon.Answers;
+        if (timed && !reaction.Active) return null;
         var gif = Animation(state, SystemParameters.ClientAreaAnimation);
         if (gif == null) return null;
-        if (playing == state && (state != TaskIcon.Answers || startedAt == reaction.StartedAt)
-            && playback != null && playback.TryGetTarget(out var current)) return current;
+        if (playing == state && (!timed || startedAt == reaction.StartedAt)
+            && playback != null && playback.TryGetTarget(out var current))
+        {
+            startedAt = reaction.StartedAt;
+            return current;
+        }
         var clock = gif.CreateClock();
-        if (state == TaskIcon.Answers) clock.Controller?.SeekAlignedToLastTick(reaction.Elapsed, TimeSeekOrigin.BeginTime);
+        if (timed) clock.Controller?.SeekAlignedToLastTick(reaction.Elapsed, TimeSeekOrigin.BeginTime);
         playing = state;
         startedAt = reaction.StartedAt;
         playback = new WeakReference<AnimationClock>(clock);
@@ -110,7 +136,7 @@ sealed class StatusPet(BitmapSource active, BitmapSource answers, BitmapSource q
     }
 
     TaskIcon State(int running, int attention, bool reacting) =>
-        reacting ? TaskIcon.Answers : attention > 0 ? TaskIcon.Attention : running > 0 && !IsOtto ? TaskIcon.Active : TaskIcon.Quiet;
+        reacting ? TaskIcon.Answers : attention > 0 ? TaskIcon.Attention : running > 0 && !IsOtto ? TaskIcon.Active : DefaultIcon;
 
     public TaskIcon State(Overview overview, bool reacting) =>
         State(overview.Count(Lane.Running), overview.Count(Lane.Attention), reacting && overview.Count(Lane.Answers) > 0);
@@ -342,7 +368,8 @@ static class Themes
             {
                 if (Icon(path, pet, "attention") is not { } attention) return null;
                 return new StatusPet(quiet, answers, quiet, attentionStill: attention,
-                    quietGif: Path.Combine(path, "quiet.gif"), answerSound: Path.Combine(path, "suona.wav"))
+                    quietGif: Path.Combine(path, "quiet.gif"), answerSound: Path.Combine(path, "suona.wav"),
+                    chestnut: Icon(path, pet, "chestnut"))
                     { Id = pet.Id, Name = pet.Name };
             }
             if (Icon(path, pet, "active") is not { } active) return null;
@@ -419,10 +446,12 @@ sealed class Look
     {
         [DataMember(Name = "theme")] public string? Theme;
         [DataMember(Name = "pets")] public Dictionary<string, string>? Pets;
+        [DataMember(Name = "defaults")] public Dictionary<string, string>? Defaults;
     }
 
     readonly string path = Storage.PathOf("look.json");
     readonly Dictionary<string, string> chosen;
+    readonly Dictionary<string, string> defaults;
 
     public Look()
     {
@@ -430,8 +459,10 @@ sealed class Look
         try { saved = Storage.Read<Saved>(path); }
         catch (Exception error) when (error is IOException or SerializationException or UnauthorizedAccessException) { }
         chosen = saved?.Pets ?? [];
+        defaults = saved?.Defaults ?? [];
         if (chosen.TryGetValue("otto", out var old) && old is "otto" or "log" or "daoli" or "chestnut") chosen["otto"] = "family";
         Themes = AgentPet.Themes.All();
+        RestoreDefaults();
         Theme = FindTheme(saved?.Theme);
         Pet = ChosenPet(Theme);
     }
@@ -457,6 +488,23 @@ sealed class Look
         Save();
     }
 
+    public void Choose(TaskIcon state)
+    {
+        if (Pet is not StatusPet icons || !icons.ChooseDefault(state)) return;
+        defaults[Theme.Id] = state.ToString().ToLowerInvariant();
+        Save();
+    }
+
+    void RestoreDefaults()
+    {
+        foreach (var theme in Themes)
+        {
+            if (theme.Pets.FirstOrDefault() is not StatusPet icons || !defaults.TryGetValue(theme.Id, out var key)) continue;
+            foreach (var state in icons.Choices)
+                if (string.Equals(state.ToString(), key, StringComparison.OrdinalIgnoreCase)) icons.ChooseDefault(state);
+        }
+    }
+
     /// <summary>Picks up picture themes added while the app is running.</summary>
     public void Refresh()
     {
@@ -468,6 +516,7 @@ sealed class Look
             if (index >= 0) refreshed[index] = theme;
         }
         Themes = refreshed;
+        RestoreDefaults();
         Theme = FindTheme(Theme.Id);
         Pet = ChosenPet(Theme);
         Changed?.Invoke();
@@ -483,7 +532,7 @@ sealed class Look
 
     void Save()
     {
-        try { Storage.Write(path, new Saved { Theme = Theme.Id, Pets = chosen }); }
+        try { Storage.Write(path, new Saved { Theme = Theme.Id, Pets = chosen, Defaults = defaults }); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         Changed?.Invoke();
     }

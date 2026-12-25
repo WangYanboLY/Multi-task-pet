@@ -59,7 +59,7 @@ sealed class LookPicker : UserControl
         // The task galleries share a compact, single-row layout.
         var icons = pets.Count == 1 ? pets[0] as StatusPet : null;
         Height = icons != null ? double.NaN : 432;
-        var cells = icons == null ? PetGrid(kit) : StatusGallery(icons);
+        var cells = icons == null ? PetGrid(kit) : StatusGallery(kit, icons);
         var top = kit.Rule();
         top.VerticalAlignment = VerticalAlignment.Top;
         var page = new Grid { Background = Paint.Brush(colors.Paper), Children = { cells, top } };
@@ -68,31 +68,29 @@ sealed class LookPicker : UserControl
         Content = new WindowFrame(kit.Theme, new DockPanel { Children = { titleBar, tabs, page } });
     }
 
-    static FrameworkElement StatusGallery(StatusPet icons)
+    FrameworkElement StatusGallery(Kit kit, StatusPet icons)
     {
-        var row = new UniformGrid { Columns = icons.IsOtto ? 3 : 4, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
-        if (icons.IsOtto)
+        var row = new UniformGrid { Columns = icons.Choices.Count, Height = 126, Margin = new Thickness(9, 14, 9, 14) };
+        foreach (var state in icons.Choices)
         {
-            Add(TaskIcon.Quiet, "说的道理");
-            Add(TaskIcon.Answers, "吹唢呐");
-            Add(TaskIcon.Attention, "滚木");
-        }
-        else
-        {
-            Add(TaskIcon.Active, "奶龙敲键盘");
-            Add(TaskIcon.Attention, "奶龙举双爪");
-            Add(TaskIcon.Answers, "捧腹奶蛙");
-            Add(TaskIcon.Quiet, "绿眼奶蛋");
+            var name = state switch
+            {
+                TaskIcon.Active => "奶龙敲键盘",
+                TaskIcon.Attention => icons.IsOtto ? "滚木" : "奶龙举双爪",
+                TaskIcon.Answers => icons.IsOtto ? "吹唢呐" : "捧腹奶蛙",
+                TaskIcon.Chestnut => "栗子头",
+                _ => icons.IsOtto ? "说的道理" : "绿眼奶蛋"
+            };
+            var selected = state == icons.DefaultIcon;
+            var button = new PressButton(kit.Theme, null, false)
+            {
+                Content = new StatusImage(icons, state, 90), Named = name, IsChosenPet = selected,
+                Action = () => look.Choose(state), Height = icons.IsOtto ? 104 : 96, Margin = new Thickness(Gap / 2)
+            };
+            AutomationProperties.SetItemStatus(button, selected ? "已设为常态" : "设为常态");
+            row.Children.Add(button);
         }
         return row;
-
-        void Add(TaskIcon state, string name)
-        {
-            var icon = new StatusImage(icons, state, 98);
-            icon.VerticalAlignment = VerticalAlignment.Center;
-            AutomationProperties.SetName(icon, name);
-            row.Children.Add(icon);
-        }
     }
 
     FrameworkElement PetGrid(Kit kit)

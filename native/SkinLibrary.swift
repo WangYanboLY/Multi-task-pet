@@ -5,6 +5,8 @@ import SwiftUI
 /// A new answer briefly overrides the current task activity.
 enum TaskIcon: String {
     case active, attention, answers, quiet
+    /// A selectable default with no associated task event.
+    case chestnut
 
     static func current(running: Int, answers: Int, attention: Int, showingNewAnswer: Bool = false) -> Self {
         if showingNewAnswer && answers > 0 { return .answers }
@@ -22,7 +24,9 @@ extension Overview {
 
 struct TaskIcons {
     let isOtto: Bool
-    private let active, attention, answers, quiet: NSImage
+    let options: [TaskIcon]
+    private let quiet: NSImage
+    private let stills: [TaskIcon: NSImage]
     private let animations: [TaskIcon: Clip]
 
     /// Keep the longer idle GIF unopened until a visible view requests playback.
@@ -65,36 +69,33 @@ struct TaskIcons {
         }
         guard let answers = load(.answers), let quiet = load(.quiet) else { return nil }
         self.isOtto = isOtto
-        self.answers = answers
         self.quiet = quiet
+        var stills: [TaskIcon: NSImage] = [.quiet: quiet, .answers: answers]
 
         if isOtto {
             // Working and waiting share one image, so the GIF keeps its frame cursor.
             guard let attention = load(.attention) else { return nil }
-            self.attention = attention
-            active = quiet
+            stills[.attention] = attention
+            stills[.active] = quiet
+            stills[.chestnut] = load(.chestnut)
+            options = [.quiet, .answers, .attention, .chestnut].filter { stills[$0] != nil }
             let idle = Clip(folder, .quiet)
             animations = [.active: idle, .quiet: idle]
         } else {
             // Keep a separate still for each GIF, even after playback has advanced.
             guard let fallback = load(.active) else { return nil }
             let working = Clip(folder, .active), waiting = Clip(folder, .attention)
-            active = working.firstFrame ?? fallback
-            attention = waiting.firstFrame ?? fallback
+            stills[.active] = working.firstFrame ?? fallback
+            stills[.attention] = waiting.firstFrame ?? fallback
+            options = [.active, .attention, .answers, .quiet]
             animations = [.active: working, .attention: waiting, .answers: Clip(folder, .answers)]
         }
+        self.stills = stills
     }
 
     func animation(for icon: TaskIcon) -> NSImage? { animations[icon]?.image }
 
-    subscript(icon: TaskIcon) -> NSImage {
-        switch icon {
-        case .active: return active
-        case .attention: return attention
-        case .answers: return answers
-        case .quiet: return quiet
-        }
-    }
+    subscript(icon: TaskIcon) -> NSImage { stills[icon] ?? quiet }
 }
 
 /// Transparent pictures of one pet, one per pose. Only `idle` is required.

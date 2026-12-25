@@ -347,7 +347,7 @@ sealed class Dashboard : UserControl
     {
         FrameworkElement pet = store.Look.Pet switch
         {
-            StatusPet icons => new StatusImage(icons, TaskIcon.Quiet, 66, isPlaceholder: true),
+            StatusPet icons => new StatusImage(icons, icons.DefaultIcon, 66, isPlaceholder: true),
             var other => new PetPortrait(other, 0.8, new Pose { Asleep = true }) { HorizontalAlignment = HorizontalAlignment.Center }
         };
         var words = kit.Text(text, Colors.Muted);
